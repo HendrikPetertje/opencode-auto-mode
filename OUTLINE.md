@@ -5,8 +5,9 @@ the patterns they follow, and the traps. User-facing docs are in `README.md`.
 
 ## What it is
 
-An OpenCode **V2** plugin (`@opencode/plugin` 2.3.x) with two halves loaded from
-one package (`package.json` `exports`: `.` -> `index.ts`, `./tui` -> `tui.tsx`):
+An OpenCode **V2** plugin (`@opencode/plugin` 2.3.x) with three halves loaded from
+one package (`package.json` `exports`: `.` -> `index.ts`, `./tui` -> `tui.tsx`,
+`./gui-experimental` -> `dist/gui-experimental.cjs`, built from `gui.tsx`):
 
 - **Server half** (`index.ts`): hooks `permission.evaluate` and decides
   allow / deny / ask for each permission check, using fast rules first and a
@@ -14,6 +15,8 @@ one package (`package.json` `exports`: `.` -> `index.ts`, `./tui` -> `tui.tsx`):
 - **TUI half** (`tui.tsx`): sidebar list, footer icon, modal. It has **no
   access to server options or state** and talks to the server only through
   the RPC in `src/rpc.ts`.
+- **GUI half** (`gui.tsx`, OpenCode Desktop): same features as the TUI half, in
+  Solid + DOM. See "Desktop GUI half" below.
 
 Registered in `~/.config/opencode/opencode.jsonc` as
 `{ "package": "./configured-plugins/auto-mode", "options": { "model": "provider/model", ... } }`.
@@ -27,6 +30,7 @@ model-less copy next to the configured one.
 |---|---|---|
 | `index.ts` | Server plugin. Storage, session lookups, records, RPC handlers, the evaluate pipeline, reviewer calls, event subscription for "always" replies. | everything in `src/` |
 | `tui.tsx` | TUI plugin. Solid/OpenTUI components `Modal`, `Sidebar`, `FooterIcon`; keymap; colours. | `src/rpc.ts`, `src/records.ts`, `src/overrides.ts`, `src/settings.ts` (types + pure helpers only) |
+| `gui.tsx` | Desktop GUI plugin (`Plugin.define` from `@opencode/plugin/gui`). One file: state/RPC glue, `Modal`, `Compact` (side panel), registry contributions. | `src/rpc.ts`, `src/records.ts`, `src/overrides.ts`, `src/cost.ts`, `src/settings.ts` (types + pure helpers only), `gui/icons/shield.svg` |
 | `src/rpc.ts` | `Rpc.define` with methods `state`, `setGlobal`, `setSetting`, `setOverride` and event `changed`. Loose `{type:"object"}` schemas. | `@opencode/plugin/rpc` |
 | `src/options.ts` | Parses plugin options into `Options`. `parseModel` splits `"provider/model"` on the **first** `/`. Missing model -> `problem` string (plugin still runs, review-tier calls escalate to the user). | - |
 | `src/settings.ts` | `GlobalSettings` (enabled, yoloEdits; global) and `ProjectSettings` (reviewer `model`, AGENTS.md/memory toggles, messages, review scope; per project). `model` is set via `setSetting({ key: "model", value })` from the TUI picker (`ui.dialog.select`), never via `adjust`; `reviewerFor(settings)` falls back to the `model` option. Defaults come from options. `SETTING_ROWS` drives the modal's settings view; `adjust` applies space/h/l. Rows can also be actions (`ActionKey`): `resetGuard` is handled in `setSetting` before any stored setting and ends the session's vigilance. | `options.ts` (type) |
@@ -199,6 +203,71 @@ through `visibleRows`, so without the plugin the memory rows are hidden and
   message starts with `auto-mode` in a gold-bordered block on a `surface` background.
 - The TUI logs RPC failures to `plugin.log` (`tui …`), except `rpc.unavailable`
   while the server is still starting.
+
+## Desktop GUI half (`gui.tsx`)
+
+Experimental API (`./gui-experimental`, docs: https://opencode.ai/docs/build/plugins/gui).
+It runs `setup` in every desktop window and talks to the server only through
+`ctx.client.rpc(AutoMode)`, exactly like the TUI: `state` for everything,
+`setGlobal` / `setSetting` / `setOverride` for changes, `changed` event to
+re-fetch. The server half is unchanged and shared by TUI and desktop.
+
+**Build** (needs one prebuilt CommonJS file; `dist/` is gitignored, so rebuild after a clone):
+`vite.config.ts` uses the `gui()` preset from `@opencode/plugin/gui/vite`
+(`entry: "gui.tsx"`). Build in a throwaway container so no `node_modules` land in the
+watched config dir:
+
+```sh
+cd ~/.config/opencode/configured-plugins/auto-mode
+podman run --rm -v "$PWD":/src:ro -v "$PWD/dist":/out docker.io/library/node:22 sh -c 'mkdir /app && cd /app && cp -r /src/gui /src/gui.tsx /src/src /src/vite.config.ts /src/package.json . && npm i --silent --no-audit --no-fund @opencode/plugin@latest vite@7 vite-plugin-solid@2 solid-js@1.9 effect typescript >/dev/null 2>&1; npx vite build 2>&1 | tail -1; cp dist/gui-experimental.cjs /out/; npx tsc --noEmit --jsx preserve --jsxImportSource solid-js --moduleResolution bundler --module esnext --target esnext --allowImportingTsExtensions --skipLibCheck --types vite/client gui.tsx'
+```
+
+Use `@opencode/plugin@latest` for the type check: 2.3.2 types lack `icons`. Each rebuild
+reloads the GUI in every window by itself.
+
+**Loading gotchas**
+- Desktop reads plugins only from the global `opencode.jsonc` (already registered) and
+  from its own background service (the one the CLI shares).
+- The service decides `features.gui` when it loads the package. After first adding the
+  `./gui-experimental` export, `/api/plugin` kept showing `{server, tui}` and
+  `/api/plugin/gui?id=auto-mode` returned 404 until a **full restart** of the service/app.
+  Check with `opencode api get /api/plugin | jq` (look for `features.gui`).
+- Desktop logs: `~/Library/Application Support/ai.opencode.desktop/logs/<timestamp>/`.
+
+**Where it shows up** (the desktop has no sidebar or footer slots; its layout is a session
+header, a big tabbed side region and the composer):
+
+| Place | API | Notes |
+|---|---|---|
+| Header button next to context/details | `Slot` `session.header` (`order: -10`) | `IconButton` with shield, spinner while reviewing, tooltip with cost; opens the modal |
+| Side-region tab "Auto mode" | `Panel` (`region: "side"`) + `MenuItem` `session.panel` | `Compact`: heading + cost on top (opens modal), full scrolling list of decisions, sticky footer with `more` (opens modal) and the ON/OFF toggle. No row limit. Opened from the side region's **+** menu |
+| Start screen (no session) | `TitlebarItem` | Only returned when `ctx.sessions.current()` is undefined |
+| Command | `Command` `open`, slash `/auto-mode` | |
+
+There is deliberately **no** composer pill and no `window.bottom` strip (the app has no
+bottom bar; the pill was removed at the user's request).
+
+**Modal** (`ctx.dialogs.open` + `ctx.ui.Dialog`, size `x-large`): same views as the TUI
+modal (decisions list + details, settings). Keys are handled by `onKeyDown` on a focused
+wrapper (`j k g G h l a o c y -`, space/enter in settings, ctrl+d/u; esc closes via the
+dialog). Layout rules learnt the hard way:
+- Content height is `clamp(220px, calc(100vh - 620px), 520px)` and the wrapper has
+  `overflow: hidden`; otherwise the dialog body scrolls on top of the inner scrollers.
+- Right column = meta + `pre` (flex 1, `min-height: 0`, scrolls) + `Controls` (the
+  "From now on" buttons and hint, `flex-shrink: 0`, pinned at the bottom of that column).
+- Footer holds only the `more` menu (`ui.Menu`, `trigger="button"`, lists all shortcuts and
+  actions: close, filter allowed, open origin, config, file yolo, on/off) and the ON/OFF
+  button (`size="normal"` to match the menu button's height).
+- The model picker is `ctx.dialogs.select` (models via `servers.get("sidecar").client.model.list`);
+  it closes the modal and reopens it on the settings view afterwards.
+
+**State:** `ctx.storage.memory("auto-mode")` holds payloads by session ID (`"home"` without
+one); `changed` re-fetches the current session and every other one held. Colours are CSS
+variables with Rosé Pine fallbacks (`TONE`, `MUTED`).
+
+**Not ported from the TUI yet:** the `AskReason` block (auto-mode's reason above the
+permission prompt), "Open log folder" (only copies the path; spawning needs a `main`-process
+part), side-region tab auto-open, a visible file-yolo state (only in the `more` menu action).
 
 ## Patterns to keep
 
