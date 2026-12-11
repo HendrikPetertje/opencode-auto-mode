@@ -795,7 +795,7 @@ export default Plugin.define({
       event.system = [{ type: "text", text: entry.system }];
       event.messages = [last];
       event.tools = {};
-      event.options = { ...(event.options ?? {}), maxTokens: entry.mismatch ? 1 : 400 };
+      event.options = { ...(event.options ?? {}), maxTokens: entry.mismatch ? 1 : 2000 };
       entry.shaped = true;
     });
 
