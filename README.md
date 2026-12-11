@@ -235,6 +235,30 @@ In settings, move with `j` / `k`; `space`, `enter` or a click toggles a setting,
 
 Settings are remembered per project; on/off and yolo are remembered everywhere.
 
+## Desktop app
+
+The plugin also has a part for OpenCode Desktop (`gui.tsx`, the `./gui-experimental` export):
+
+- **Header shield:** next to the context and details buttons; opens the decisions and settings modal.
+- **Auto mode tab:** open it from the side region's **+** menu: every decision, with a sticky footer
+  (open details, settings, ON/OFF). On the start screen the shield is in the titlebar.
+- **Modal:** the same views, keys (`j k g G h l a o c y -`) and controls as the terminal modal, with dropdown-free
+  buttons for "from now on" and a "more" menu that lists the shortcuts.
+- **Keys:** `<leader>d` (the `keybind` option; the leader chord is `ctrl+o`, change it with the plugin option `leader`)
+  and `/auto-mode`.
+
+Build it once (the bundle is not committed, `dist/` is ignored), without installing anything in the plugin folder:
+
+```bash
+cd ~/.config/opencode/configured-plugins/auto-mode
+podman run --rm -v "$PWD":/src:ro -v "$PWD/dist":/out docker.io/library/node:24 sh -c \
+  'mkdir /app && cd /app && cp -r /src/* . && npm i --silent @opencode/plugin@latest vite@7 vite-plugin-solid@2 solid-js@1.9 effect \
+   && npx vite build && cp dist/gui-experimental.cjs /out/'
+```
+
+Then restart OpenCode once so its background service offers the desktop part (check `opencode api get /api/plugin`:
+the plugin lists `"gui": true`). Rebuild after changing `gui.tsx`; the open windows reload by themselves.
+
 ## Options
 
 | Option | Default | |

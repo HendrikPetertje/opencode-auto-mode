@@ -10,6 +10,7 @@ import { cycle, DEFAULT_ALIKE_TOOLS, isAlikeTool, OVERRIDES, type AlikeEntry, ty
 import { shorten, type CallRecord } from "./src/records.ts";
 import { AutoMode } from "./src/rpc.ts";
 import type { ProjectSettings, SettingRow } from "./src/settings.ts";
+import { installLeader } from "./gui/leader.ts";
 import shield from "./gui/icons/shield.svg?raw";
 
 interface Payload {
@@ -93,10 +94,9 @@ export default Plugin.define({
     // ----------------------------------------------------------------- dialog
 
     const pickModel = async (session: MountedSession | undefined) => {
-      const sidecar = ctx.servers.get("sidecar");
       let models: any[] = [];
       try {
-        const res: any = await (sidecar?.client as any).model.list({ location: session ? { directory: session.directory } : undefined });
+        const res: any = await (ctx.client as any).model.list({ location: session ? { directory: session.directory } : undefined });
         models = res?.data ?? res ?? [];
       } catch {}
       const value = await ctx.dialogs.select<string>({
@@ -389,9 +389,7 @@ export default Plugin.define({
             style={{ display: "flex", gap: "8px", "justify-content": "flex-end", "align-items": "center", padding: "8px 12px", "border-top": "1px solid var(--border-weak-base, rgba(128,128,128,.25))", "flex-shrink": 0 }}
           >
             <ui.Button variant="ghost" size="small" icon="menu" onClick={() => openModal(props.session)}>open details</ui.Button>
-            <ui.Tooltip value="Settings">
-              <ui.IconButton icon="settings-gear" label="Settings" variant="ghost" size="small" onClick={() => openModal(props.session, undefined, "settings")} />
-            </ui.Tooltip>
+            <ui.Button variant="ghost" size="small" icon="settings-gear" onClick={() => openModal(props.session, undefined, "settings")}>settings</ui.Button>
             <ui.Button variant={on() ? "contrast" : "ghost"} size="small" onClick={() => void call("setGlobal", props.session, { enabled: !on() })}>
               {on() ? "ON" : "OFF"}
             </ui.Button>
@@ -474,6 +472,14 @@ export default Plugin.define({
       run: () => openModal(ctx.sessions.current()),
     }));
 
-    return () => stop?.();
+    // The TUI's `<leader>d` (the `keybind` option, `leader` for the leader chord; default ctrl+o).
+    const offKeys = installLeader(ctx.options.leader as string | undefined, [
+      { bind: typeof ctx.options.keybind === "string" ? ctx.options.keybind : "<leader>d", run: () => openModal(ctx.sessions.current()) },
+    ]);
+
+    return () => {
+      stop?.();
+      offKeys();
+    };
   },
 });
