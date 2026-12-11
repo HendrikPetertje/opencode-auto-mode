@@ -210,6 +210,15 @@ export default Plugin.define({
         e.preventDefault();
       };
 
+      // On the document, so keys keep working after a click on a footer button or the menu moved focus away.
+      const onDocKey = (e: KeyboardEvent) => {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest?.('input, textarea, select, [role="menu"], [role="listbox"], [contenteditable="true"]')) return;
+        onKey(e);
+      };
+      document.addEventListener("keydown", onDocKey);
+      onCleanup(() => document.removeEventListener("keydown", onDocKey));
+
       const muted = { color: MUTED } as const;
       const Decisions = () => (
         <div style={{ display: "flex", gap: "16px", height: "clamp(220px, calc(100vh - 620px), 520px)", "min-height": "0" }}>
@@ -330,7 +339,7 @@ export default Plugin.define({
             </div>
           }
         >
-          <div tabindex={0} ref={(el) => queueMicrotask(() => el.focus())} onKeyDown={onKey} style={{ outline: "none", overflow: "hidden" }}>
+          <div style={{ outline: "none", overflow: "hidden" }}>
             {view() === "settings" ? <Settings /> : <Decisions />}
           </div>
         </ui.Dialog>
@@ -377,9 +386,12 @@ export default Plugin.define({
             <Show when={rows().length === 0}><div style={{ color: MUTED }}>no tool calls yet</div></Show>
           </div>
           <div
-            style={{ display: "flex", gap: "8px", "justify-content": "flex-end", padding: "8px 12px", "border-top": "1px solid var(--border-weak-base, rgba(128,128,128,.25))", "flex-shrink": 0 }}
+            style={{ display: "flex", gap: "8px", "justify-content": "flex-end", "align-items": "center", padding: "8px 12px", "border-top": "1px solid var(--border-weak-base, rgba(128,128,128,.25))", "flex-shrink": 0 }}
           >
-            <ui.Button variant="ghost" size="small" icon="menu" onClick={() => openModal(props.session)}>more</ui.Button>
+            <ui.Button variant="ghost" size="small" icon="menu" onClick={() => openModal(props.session)}>open details</ui.Button>
+            <ui.Tooltip value="Settings">
+              <ui.IconButton icon="settings-gear" label="Settings" variant="ghost" size="small" onClick={() => openModal(props.session, undefined, "settings")} />
+            </ui.Tooltip>
             <ui.Button variant={on() ? "contrast" : "ghost"} size="small" onClick={() => void call("setGlobal", props.session, { enabled: !on() })}>
               {on() ? "ON" : "OFF"}
             </ui.Button>
