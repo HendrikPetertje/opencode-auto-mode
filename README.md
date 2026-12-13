@@ -20,6 +20,20 @@ Based on the ideas in
 
 ## Installation
 
+Pick one of the two ways below, then configure it as described under Setup and
+restart OpenCode.
+
+### From npm
+
+The package is published as
+[`@hendrikpeter/opencode-automode`](https://www.npmjs.com/package/@hendrikpeter/opencode-automode)
+and ships with the GUI bundle already built. OpenCode installs npm plugins
+natively: just list the package in the `plugins` field of `opencode.jsonc` (see
+Setup) and restart OpenCode. To pin a version, use `@hendrikpeter/opencode-automode@x.y.z`
+as the package name.
+
+### From git (clone or submodule)
+
 Clone it (or add it as a git submodule) somewhere your OpenCode config can reach:
 
 ```bash
@@ -34,9 +48,10 @@ Don't put it in `plugins/`. OpenCode auto-loads every directory there
 the one you register below. Use a different folder such as
 `configured-plugins/`.
 
-There is no build step and no npm package: OpenCode loads the TypeScript
-directly. Then configure it as described under Setup and restart OpenCode. To
-update later, run `git pull` in the plugin folder (or
+OpenCode loads the server and TUI halves straight from the TypeScript, so those
+need no build. Only the experimental GUI half needs one:
+`bun install && bun run build` in the plugin folder. To update later, run
+`git pull` in the plugin folder (or
 `git submodule update --remote configured-plugins/auto-mode`).
 
 To run the tests: `bun test` in the plugin folder.
@@ -48,7 +63,8 @@ Add it to `~/.config/opencode/opencode.jsonc`:
 ```jsonc
 "plugins": [
   {
-    "package": "./configured-plugins/auto-mode",
+    // from git: "./configured-plugins/auto-mode"
+    "package": "@hendrikpeter/opencode-automode",
     "options": {
       "model": "github-copilot/claude-haiku-5.5"
     }

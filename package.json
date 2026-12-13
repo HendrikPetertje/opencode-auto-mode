@@ -1,6 +1,24 @@
 {
-  "name": "auto-mode",
-  "private": true,
+  "name": "@hendrikpeter/opencode-automode",
+  "version": "1.0.0",
+  "description": "OpenCode V2 plugin: a reviewer model approves, denies or escalates permission checks",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HendrikPetertje/opencode-auto-mode.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "index.ts",
+    "tui.tsx",
+    "gui.tsx",
+    "src",
+    "!src/**/*.test.ts",
+    "dist",
+    "OUTLINE.md"
+  ],
   "type": "module",
   "exports": {
     ".": "./index.ts",
