@@ -78,7 +78,11 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
 
+      # npm stage publish needs npm >= 11.15.0
+      - run: npm install -g npm@^11.15.0
+
       - run: bun install --ignore-scripts
       - run: bun run verify
 
-      - run: npm publish --provenance --access public
+      # Stages the package; it only goes live after you approve it with 2FA on npmjs.com
+      - run: npm stage publish
