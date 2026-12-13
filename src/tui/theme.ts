@@ -23,11 +23,13 @@ export const SPINNER = ['◜', '◠', '◝', '◞', '◡', '◟'];
 // Terminal palette slots, so Ghostty's Rosé Pine (or any theme) supplies the
 // colours: 1 love, 2 pine, 3 gold, 4 foam, 5 iris, 8 muted. The hex values
 // are only used when the terminal palette is unknown.
-function ansi(index: number, fallback: string) {
-  const from = (RGBA as any)?.fromIndex;
-  if (typeof from === 'function') {
+export type TuiColor = RGBA | string;
+
+function ansi(index: number, fallback: string): TuiColor {
+  // An older host's OpenTUI has no `fromIndex`.
+  if (typeof RGBA?.fromIndex === 'function') {
     try {
-      return from.call(RGBA, index, fallback);
+      return RGBA.fromIndex(index, fallback);
     } catch {}
   }
   return fallback;
@@ -42,16 +44,16 @@ export const COLOR = {
   surface: ansi(0, '#26233a'),
 };
 
-export const OVERRIDE_COLOR: Record<Override, unknown> = {
+export const OVERRIDE_COLOR: Record<Override, TuiColor> = {
   deny: COLOR.love,
   check: COLOR.gold,
   allow: COLOR.foam,
 };
 
-export function statusGlyph(record: CallRecord, frame: number): { glyph: string; color: unknown } {
+export function statusGlyph(record: CallRecord, frame: number): { glyph: string; color: TuiColor } {
   switch (record.status) {
     case 'reviewing':
-      return { glyph: SPINNER[frame % SPINNER.length]!, color: COLOR.gold };
+      return { glyph: SPINNER[frame % SPINNER.length], color: COLOR.gold };
     case 'running':
       return { glyph: '·', color: COLOR.muted };
     case 'allow':
@@ -66,7 +68,7 @@ export function statusGlyph(record: CallRecord, frame: number): { glyph: string;
 }
 
 /** File yolo: on (foam), off (muted), or on but inactive because the agent can't edit files (gold). */
-export function yoloStyle(payload: Payload | undefined): { label: string; color: unknown } {
+export function yoloStyle(payload: Payload | undefined): { label: string; color: TuiColor } {
   if (!payload?.yoloEdits) return { label: 'OFF', color: COLOR.muted };
   return payload.readOnly ? { label: 'Inactive', color: COLOR.gold } : { label: 'ON', color: COLOR.foam };
 }

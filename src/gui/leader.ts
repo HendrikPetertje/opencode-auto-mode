@@ -6,6 +6,12 @@
  *
  * A bind is `<leader>d`, `<leader>shift+k`, `ctrl+r`. The leader chord comes from the plugin option `leader`.
  */
+declare global {
+  interface Window {
+    __opencodeLeader?: { armedUntil: number };
+  }
+}
+
 export const DEFAULT_LEADER = 'ctrl+o';
 const ARMED_MS = 1500;
 
@@ -51,7 +57,7 @@ export interface Binding {
 }
 
 export function installLeader(leader: string | undefined, bindings: Binding[]): () => void {
-  const shared = ((window as any).__opencodeLeader ??= { armedUntil: 0 }) as { armedUntil: number };
+  const shared = (window.__opencodeLeader ??= { armedUntil: 0 });
   const leaderChord = parse(leader || DEFAULT_LEADER);
   const entries = bindings
     .filter((binding): binding is Binding & { bind: string } => !!binding.bind && binding.bind !== 'none')

@@ -3,7 +3,7 @@ export function parseJsonc(text: string): unknown {
   let out = '';
   let inString = false;
   for (let i = 0; i < text.length; i++) {
-    const char = text[i]!;
+    const char = text[i];
     const next = text[i + 1];
     if (inString) {
       out += char;

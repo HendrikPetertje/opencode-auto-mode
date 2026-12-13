@@ -77,7 +77,7 @@ export function Compact(props: { app: App; session: Session }) {
             value={
               on()
                 ? onGuard()
-                  ? `Auto mode on guard · ${state()!.guard} reviews left`
+                  ? `Auto mode on guard · ${state()?.guard ?? 0} reviews left`
                   : 'Auto mode on'
                 : 'Auto mode off'
             }

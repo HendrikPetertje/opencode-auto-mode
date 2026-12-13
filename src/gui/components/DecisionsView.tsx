@@ -27,9 +27,11 @@ export function DecisionsView(props: Props) {
   const Controls = (r: Row) => (
     <div style={{ display: 'flex', 'flex-direction': 'column', gap: '6px', 'flex-shrink': 0 }}>
       <Show when={r.allowedBy}>
-        <div style={{ color: TONE.allow, cursor: 'pointer' }} onClick={() => props.jumpTo(r.allowedBy!)}>
-          {`allowed by: ${shorten(r.allowedBy!, 50)} (o / click to open)`}
-        </div>
+        {(allowedBy) => (
+          <div style={{ color: TONE.allow, cursor: 'pointer' }} onClick={() => props.jumpTo(allowedBy())}>
+            {`allowed by: ${shorten(allowedBy(), 50)} (o / click to open)`}
+          </div>
+        )}
       </Show>
       <div style={{ display: 'flex', gap: '8px', 'align-items': 'center' }}>
         <span style={muted}>From now on:</span>

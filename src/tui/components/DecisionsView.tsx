@@ -1,12 +1,12 @@
 import { usePlugin } from '@opencode/plugin/tui';
-import { TextAttributes } from '@opentui/core';
+import { type ScrollBoxRenderable, TextAttributes } from '@opentui/core';
 import { Show } from 'solid-js';
 import { OVERRIDES } from '../../shared/overrides.ts';
 import type { Row } from '../../shared/payload.ts';
 import { shorten } from '../../shared/records.ts';
 import { allowHint, overrideLabel } from '../../shared/view.ts';
 import type { App } from '../state.ts';
-import { COLOR, ICON, OVERRIDE_COLOR, statusGlyph } from '../theme.ts';
+import { COLOR, ICON, OVERRIDE_COLOR, statusGlyph, type TuiColor } from '../theme.ts';
 
 interface Props {
   app: App;
@@ -17,9 +17,9 @@ interface Props {
   selectedRecord: () => Row | undefined;
   allowedOnly: () => boolean;
   jumpTo: (origin: { action: string; subject: string }) => void;
-  dim: (color: unknown) => unknown;
+  dim: (color: TuiColor) => TuiColor;
   alikeTools: () => readonly string[];
-  scrollRef: (element: any) => void;
+  scrollRef: (element: ScrollBoxRenderable) => void;
 }
 
 /** The decisions list on the left, the selected call's details and its allow/check/deny choice on the right. */
@@ -35,18 +35,16 @@ export function DecisionsView(props: Props) {
             <box
               flexDirection="row"
               flexShrink={0}
-              backgroundColor={active() ? (COLOR.surface as any) : undefined}
+              backgroundColor={active() ? COLOR.surface : undefined}
               onMouseUp={() => props.select(index)}
             >
-              <text fg={props.dim(mark().color) as any}>{`${mark().glyph} `}</text>
+              <text fg={props.dim(mark().color)}>{`${mark().glyph} `}</text>
               <text
-                fg={
-                  props.dim(
-                    record.override === 'check'
-                      ? ctx.theme.text.base
-                      : (OVERRIDE_COLOR[record.override] ?? ctx.theme.text.base),
-                  ) as any
-                }
+                fg={props.dim(
+                  record.override === 'check'
+                    ? ctx.theme.text.base
+                    : (OVERRIDE_COLOR[record.override] ?? ctx.theme.text.base),
+                )}
               >
                 {shorten(record, 44)}
               </text>
@@ -54,47 +52,49 @@ export function DecisionsView(props: Props) {
           );
         })}
         {props.allowedOnly() && (
-          <text fg={COLOR.foam as any} attributes={TextAttributes.BOLD}>
+          <text fg={COLOR.foam} attributes={TextAttributes.BOLD}>
             Allowed calls only (a)
           </text>
         )}
         {props.list().length === 0 && (
-          <text fg={COLOR.muted as any}>
+          <text fg={COLOR.muted}>
             {props.allowedOnly() ? 'Nothing allowed this session.' : 'No tool calls in this session yet.'}
           </text>
         )}
       </scrollbox>
       <box flexDirection="column" flexGrow={1} minHeight={0}>
         {/* Keyed: the details only ever see a real record, also when the filter empties the list. */}
-        <Show when={props.selectedRecord()} keyed fallback={<text fg={COLOR.muted as any}>Nothing selected.</text>}>
+        <Show when={props.selectedRecord()} keyed fallback={<text fg={COLOR.muted}>Nothing selected.</text>}>
           {(record) => (
             <>
               <text
                 flexShrink={0}
                 wrapMode="word"
-                fg={props.dim(statusGlyph(record, props.app.store.frame).color) as any}
+                fg={props.dim(statusGlyph(record, props.app.store.frame).color)}
                 attributes={TextAttributes.BOLD}
               >
                 {record.status === 'reviewing' ? 'Reviewing…' : record.reason || record.status}
               </text>
-              <text flexShrink={0} fg={COLOR.muted as any}>
+              <text flexShrink={0} fg={COLOR.muted}>
                 {`${record.action} · ${record.status} · ${record.source} · ${new Date(record.at).toLocaleTimeString()}`}
               </text>
               <box height={1} flexShrink={0} />
               <scrollbox flexGrow={1} flexBasis={0} minHeight={0}>
-                <text fg={ctx.theme.text.base as any}>{record.subject}</text>
+                <text fg={ctx.theme.text.base}>{record.subject}</text>
               </scrollbox>
-              <box height={1} flexShrink={0} border={['top']} borderColor={COLOR.muted as any} marginTop={1} />
-              {record.allowedBy && (
-                <text flexShrink={0} fg={COLOR.foam as any} onMouseUp={() => props.jumpTo(record.allowedBy!)}>
-                  {`${ICON.shield} allowed by: ${shorten(record.allowedBy!, 50)}  (o / click to open)`}
-                </text>
-              )}
+              <box height={1} flexShrink={0} border={['top']} borderColor={COLOR.muted} marginTop={1} />
+              <Show when={record.allowedBy}>
+                {(allowedBy) => (
+                  <text flexShrink={0} fg={COLOR.foam} onMouseUp={() => props.jumpTo(allowedBy())}>
+                    {`${ICON.shield} allowed by: ${shorten(allowedBy(), 50)}  (o / click to open)`}
+                  </text>
+                )}
+              </Show>
               <box flexDirection="row" flexShrink={0} gap={1}>
-                <text fg={COLOR.muted as any}>From now on:</text>
+                <text fg={COLOR.muted}>From now on:</text>
                 {OVERRIDES.map((value) => (
                   <text
-                    fg={(record.override === value ? OVERRIDE_COLOR[value] : COLOR.muted) as any}
+                    fg={record.override === value ? OVERRIDE_COLOR[value] : COLOR.muted}
                     attributes={record.override === value ? TextAttributes.BOLD : 0}
                     onMouseUp={() =>
                       void props.app.call('setOverride', props.sessionID, { recordID: record.id, value })
@@ -106,7 +106,7 @@ export function DecisionsView(props: Props) {
                   </text>
                 ))}
               </box>
-              <text flexShrink={0} fg={COLOR.muted as any}>
+              <text flexShrink={0} fg={COLOR.muted}>
                 {allowHint(record.action, props.alikeTools())}
               </text>
             </>

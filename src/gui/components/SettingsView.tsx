@@ -14,7 +14,7 @@ export function SettingsView(props: Props) {
     <div style={{ height: 'clamp(220px, calc(100vh - 620px), 520px)', 'overflow-y': 'auto' }}>
       <For each={props.state()?.rows ?? []}>
         {(s, i) => {
-          const value = () => settingValue(props.state()!, s);
+          const value = () => settingValue(props.state(), s);
           return (
             <div
               onClick={() => props.activate(i())}
@@ -33,16 +33,14 @@ export function SettingsView(props: Props) {
                   color: value() === true ? TONE.allow : value() === false ? MUTED : undefined,
                 }}
               >
-                {settingText(props.state()!, s, `${LOG_PATH} (click to copy path)`)}
+                {settingText(props.state(), s, `${LOG_PATH} (click to copy path)`)}
               </span>
             </div>
           );
         }}
       </For>
       <div style={{ color: MUTED, margin: '12px 0' }}>{props.state()?.rows[props.row()]?.description ?? ''}</div>
-      <Show when={props.state()?.problem}>
-        <div style={{ color: TONE.deny }}>{props.state()!.problem}</div>
-      </Show>
+      <Show when={props.state()?.problem}>{(problem) => <div style={{ color: TONE.deny }}>{problem()}</div>}</Show>
       <div style={{ color: MUTED }}>Settings are remembered for this project.</div>
     </div>
   );

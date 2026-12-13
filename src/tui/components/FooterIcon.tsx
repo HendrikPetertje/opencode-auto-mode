@@ -11,11 +11,7 @@ export function FooterIcon(props: { app: App; sessionID?: string }) {
   const reviewing = () => state()?.records?.some((r) => r.status === 'reviewing') ?? false;
   return app.store.sidebars > 0 ? null : (
     <box flexDirection="row" flexShrink={0} onMouseUp={() => app.open(sessionID())}>
-      <text
-        fg={
-          (!state()?.enabled ? COLOR.muted : reviewing() || (state()?.guard ?? 0) > 0 ? COLOR.gold : COLOR.foam) as any
-        }
-      >
+      <text fg={!state()?.enabled ? COLOR.muted : reviewing() || (state()?.guard ?? 0) > 0 ? COLOR.gold : COLOR.foam}>
         {reviewing() && state()?.enabled ? SPINNER[app.store.frame % SPINNER.length] : ICON.shield}
       </text>
     </box>

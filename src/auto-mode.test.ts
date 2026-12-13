@@ -26,7 +26,7 @@ import { wildcard } from './utils/wildcard.ts';
 
 describe('log trimming', () => {
   test('keeps the last N lines', () => {
-    const text = Array.from({ length: 1060 }, (_, i) => `line ${i}`).join('\n') + '\n';
+    const text = `${Array.from({ length: 1060 }, (_, i) => `line ${i}`).join('\n')}\n`;
     const kept = keepLast(text, 1000).trimEnd().split('\n');
     expect(kept.length).toBe(1000);
     expect(kept[0]).toBe('line 60');

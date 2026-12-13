@@ -1,3 +1,4 @@
+import { isRecord } from './values.ts';
 /** A message from the server for the TUI and desktop app to show as a toast (event `notice` of the RPC). */
 export interface Notice {
   id: string;
@@ -8,3 +9,9 @@ export interface Notice {
   message: string;
   variant: 'info' | 'success' | 'warning' | 'error';
 }
+
+export const NOTICE_VARIANTS = ['info', 'success', 'warning', 'error'] as const;
+
+/** The `notice` event's payload. */
+export const isNotice = (value: unknown): value is Notice =>
+  isRecord(value) && typeof value.title === 'string' && typeof value.message === 'string';

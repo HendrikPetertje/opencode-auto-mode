@@ -6,7 +6,7 @@ import { cycle, DEFAULT_ALIKE_TOOLS } from '../../shared/overrides.ts';
 import { allowedOrigins, costDetail, isStepRow, visibleRecords } from '../../shared/view.ts';
 import { openLogFolder } from '../logs.ts';
 import type { App, View } from '../state.ts';
-import { COLOR, ICON, yoloStyle } from '../theme.ts';
+import { COLOR, ICON, type TuiColor, yoloStyle } from '../theme.ts';
 import { DecisionsView } from './DecisionsView.tsx';
 import { SettingsView } from './SettingsView.tsx';
 
@@ -158,25 +158,25 @@ export function Modal(props: Props) {
   }));
 
   const on = () => state()?.enabled ?? false;
-  const dim = (color: unknown) => (on() ? color : COLOR.muted);
+  const dim = (color: TuiColor) => (on() ? color : COLOR.muted);
 
   return (
     <box flexDirection="column" paddingLeft={2} paddingRight={2} height={modalHeight(28)}>
       <box flexDirection="row" flexShrink={0} justifyContent="space-between">
         <box flexDirection="row" gap={1}>
-          <text fg={dim(COLOR.foam) as any} attributes={TextAttributes.BOLD}>
+          <text fg={dim(COLOR.foam)} attributes={TextAttributes.BOLD}>
             {`${ICON.shield} Auto mode${view() === 'settings' ? ' · settings' : ''}`}
           </text>
-          <text fg={COLOR.muted as any}>
+          <text fg={COLOR.muted}>
             {on() ? (state()?.model ?? 'no reviewer model') : "off: OpenCode's own rules apply"}
           </text>
           {on() && (state()?.guard ?? 0) > 0 && (
-            <text fg={COLOR.gold as any}>{`${ICON.guard} on guard · ${state()!.guard} reviews left`}</text>
+            <text fg={COLOR.gold}>{`${ICON.guard} on guard · ${state()?.guard ?? 0} reviews left`}</text>
           )}
         </box>
-        <text fg={COLOR.muted as any}>{costDetail(state()?.cost)}</text>
+        <text fg={COLOR.muted}>{costDetail(state()?.cost)}</text>
       </box>
-      <box height={1} flexShrink={0} border={['top']} borderColor={COLOR.muted as any} />
+      <box height={1} flexShrink={0} border={['top']} borderColor={COLOR.muted} />
       {view() === 'settings' ? (
         <SettingsView app={app} state={state} row={row} activate={activate} scrollRef={(el) => (settingsScroll = el)} />
       ) : (
@@ -194,24 +194,24 @@ export function Modal(props: Props) {
           scrollRef={(el) => (scroll = el)}
         />
       )}
-      <box height={1} flexShrink={0} border={['top']} borderColor={COLOR.muted as any} marginTop={1} />
-      <text flexShrink={0} wrapMode="word" fg={COLOR.muted as any}>
+      <box height={1} flexShrink={0} border={['top']} borderColor={COLOR.muted} marginTop={1} />
+      <text flexShrink={0} wrapMode="word" fg={COLOR.muted}>
         {view() === 'settings'
           ? 'esc close · j/k/g/G scroll · space/enter/click select · h/l change'
           : 'esc close · j/k/g/G scroll · h/l toggle mode · a allowed only · o open origin'}
       </text>
       <box flexDirection="row" flexShrink={0} justifyContent="flex-end">
         <box flexDirection="row" flexShrink={0} gap={2}>
-          <text fg={(allowedOnly() ? COLOR.foam : COLOR.muted) as any} onMouseUp={toggleAllowedOnly}>
+          <text fg={allowedOnly() ? COLOR.foam : COLOR.muted} onMouseUp={toggleAllowedOnly}>
             {`${ICON.filter} filter allowed (a)`}
           </text>
-          <text fg={(view() === 'settings' ? COLOR.iris : COLOR.muted) as any} onMouseUp={toggleView}>
+          <text fg={view() === 'settings' ? COLOR.iris : COLOR.muted} onMouseUp={toggleView}>
             {`${ICON.gear} config (c)`}
           </text>
-          <text fg={yoloStyle(state()).color as any} onMouseUp={toggleYolo}>
+          <text fg={yoloStyle(state()).color} onMouseUp={toggleYolo}>
             {`${ICON.pencil} file yolo ${yoloStyle(state()).label} (y)`}
           </text>
-          <text fg={(on() ? COLOR.foam : COLOR.muted) as any} onMouseUp={toggleEnabled}>
+          <text fg={on() ? COLOR.foam : COLOR.muted} onMouseUp={toggleEnabled}>
             {`${ICON.power} ${on() ? 'ON' : 'OFF'} (-)`}
           </text>
         </box>

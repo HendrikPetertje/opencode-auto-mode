@@ -23,14 +23,12 @@ export function Sidebar(props: { app: App; sessionID?: string }) {
   return (
     <box flexDirection="column" flexShrink={0}>
       <box flexDirection="row" gap={1} onMouseUp={() => app.open(sessionID())}>
-        <text fg={(!on() ? COLOR.muted : (state()?.guard ?? 0) > 0 ? COLOR.gold : COLOR.foam) as any}>
-          {ICON.shield}
-        </text>
-        <text fg={(on() ? ctx.theme.text.base : COLOR.muted) as any} attributes={TextAttributes.BOLD}>
+        <text fg={!on() ? COLOR.muted : (state()?.guard ?? 0) > 0 ? COLOR.gold : COLOR.foam}>{ICON.shield}</text>
+        <text fg={on() ? ctx.theme.text.base : COLOR.muted} attributes={TextAttributes.BOLD}>
           Auto mode
         </text>
-        {state()?.yoloEdits && <text fg={(on() ? yoloStyle(state()).color : COLOR.muted) as any}>{ICON.pencil}</text>}
-        <text fg={COLOR.muted as any} marginLeft={1}>
+        {state()?.yoloEdits && <text fg={on() ? yoloStyle(state()).color : COLOR.muted}>{ICON.pencil}</text>}
+        <text fg={COLOR.muted} marginLeft={1}>
           {formatUsd(state()?.cost ?? emptyCost())}
         </text>
       </box>
@@ -38,12 +36,12 @@ export function Sidebar(props: { app: App; sessionID?: string }) {
         const mark = () => statusGlyph(record, app.store.frame);
         return (
           <box flexDirection="row" onMouseUp={() => app.open(sessionID(), record.id)}>
-            <text fg={(on() ? mark().color : COLOR.muted) as any}>{`${mark().glyph} `}</text>
-            <text fg={COLOR.muted as any}>{shorten(record, 30)}</text>
+            <text fg={on() ? mark().color : COLOR.muted}>{`${mark().glyph} `}</text>
+            <text fg={COLOR.muted}>{shorten(record, 30)}</text>
           </box>
         );
       })}
-      <text fg={COLOR.muted as any} onMouseUp={() => app.open(sessionID())}>
+      <text fg={COLOR.muted} onMouseUp={() => app.open(sessionID())}>
         {rows().length === 0 ? 'no tool calls yet' : '… more'}
       </text>
     </box>

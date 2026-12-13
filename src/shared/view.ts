@@ -16,7 +16,7 @@ export function costDetail(cost: CostTotal | undefined): string {
 /** Newest first. Yolo-allowed edits are noise; edits that yolo did not decide (dotfiles, outside the project) stay visible. */
 export const visibleRecords = (payload: Payload | undefined) =>
   (payload?.records ?? [])
-    .filter((record) => !(payload!.yoloEdits && record.edit && record.source === 'yolo'))
+    .filter((record) => !(payload?.yoloEdits && record.edit && record.source === 'yolo'))
     .slice()
     .reverse();
 
@@ -45,13 +45,16 @@ export const isStepRow = (setting: SettingRow) =>
   setting.key !== 'model' && setting.key !== 'resetGuard' && setting.key !== 'openLogs';
 
 /** The stored value behind a settings row; actions have none. */
-export const settingValue = (state: Payload, setting: SettingRow): unknown => {
-  if (setting.key === 'resetGuard' || setting.key === 'openLogs') return undefined;
-  return isGlobalKey(setting.key) ? state[setting.key] : (state.settings as any)[setting.key];
+export const settingValue = (state: Payload | undefined, setting: SettingRow): unknown => {
+  if (!state || setting.key === 'resetGuard' || setting.key === 'openLogs') return undefined;
+  return isGlobalKey(setting.key) ? state[setting.key] : state.settings[setting.key];
 };
 
-export function settingText(state: Payload, setting: SettingRow, logsLabel: string): string {
-  if (setting.key === 'resetGuard') return state.guard > 0 ? `on guard · ${state.guard} reviews left` : 'off';
+export function settingText(state: Payload | undefined, setting: SettingRow, logsLabel: string): string {
+  if (setting.key === 'resetGuard') {
+    const guard = state?.guard ?? 0;
+    return guard > 0 ? `on guard · ${guard} reviews left` : 'off';
+  }
   if (setting.key === 'openLogs') return logsLabel;
   const value = settingValue(state, setting);
   return typeof value === 'boolean' ? (value ? 'on' : 'off') : String(value || 'not set');

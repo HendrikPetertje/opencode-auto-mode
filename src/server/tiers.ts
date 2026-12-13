@@ -187,7 +187,7 @@ function readOnlySegment(segment: string): boolean {
     return ['list', 'ls', 'view', 'info', 'outdated', 'why', 'explain'].includes(args[0] ?? '');
   }
   if (['node', 'bun', 'python', 'python3', 'go', 'cargo', 'deno'].includes(program)) {
-    return args.length === 1 && ['--version', '-v', '-V', 'version'].includes(args[0]!);
+    return args.length === 1 && ['--version', '-v', '-V', 'version'].includes(args[0]);
   }
   return READ_ONLY_PROGRAMS.has(program);
 }

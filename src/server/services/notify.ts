@@ -23,7 +23,7 @@ function send(
   if (notifyToast) {
     s.notifier.notice({ id: pushId(record), scope: 'any', sessionID: record.rootID, variant, ...notice });
   }
-  const push = (s.ctx as any).experimental?.push;
+  const push = s.ctx.experimental?.push;
   if (notifyPush && typeof push?.send === 'function') {
     pushed.add(pushId(record));
     void Promise.resolve(
@@ -45,7 +45,7 @@ export function notifyBlock(s: Server, record: CallRecord, reason: string) {
 /** The question was answered: take the notification off the phones that still show it. */
 export function clearPushFor(s: Server, record: CallRecord) {
   const id = pushId(record);
-  const push = (s.ctx as any).experimental?.push;
+  const push = s.ctx.experimental?.push;
   if (!pushed.delete(id) || typeof push?.clear !== 'function') return;
   void Promise.resolve(push.clear([id])).catch((error: unknown) => logError('push clear', error));
 }

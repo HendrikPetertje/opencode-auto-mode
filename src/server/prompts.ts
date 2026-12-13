@@ -229,8 +229,8 @@ export function parseDecision(text: string): { decision: Decision; reason: strin
   const trimmed = text.trim().replace(/^```\w*\s*|\s*```$/g, '');
   const match = trimmed.match(/^\W*(ALLOW|DENY|ASK)\b\W*\s*([\s\S]*)$/i);
   if (match) {
-    const decision = match[1]!.toLowerCase() as Decision;
-    const reason = match[2]!.trim().split('\n')[0]!.trim();
+    const decision = match[1].toLowerCase() as Decision;
+    const reason = match[2].trim().split('\n')[0].trim();
     return { decision, reason: reason || `${decision} (no reason given)` };
   }
   return { decision: 'ask', reason: `Reviewer answer was unclear: "${trimmed.slice(0, 160)}"` };

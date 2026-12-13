@@ -10,7 +10,7 @@ import { onGuard } from '../guard.ts';
 import { sandboxOn } from '../repositories/sandbox.ts';
 import { classify, EDIT_ACTIONS, fileChanging } from '../tiers.ts';
 import { buildTranscript, findToolCall, findToolCommand } from '../transcript.ts';
-import type { SessionInfo } from '../types.ts';
+import type { PermissionEvent, SessionInfo } from '../types.ts';
 import { alikeCheck, review } from './review.ts';
 import { allow, deny, escalate } from './verdict.ts';
 
@@ -27,7 +27,7 @@ interface Call {
 }
 
 /** Finds or creates the row for this permission check, with the real input as its subject. */
-async function rowFor(s: Server, event: any, info: SessionInfo): Promise<Call> {
+async function rowFor(s: Server, event: PermissionEvent, info: SessionInfo): Promise<Call> {
   const callID = event.source?.id ? String(event.source.id) : undefined;
   const resources: string[] = [...(event.resources ?? [])];
   // MCP tools and the like check the catch-all "*"; the reviewer and the exact-command cache need the real input.
@@ -70,7 +70,7 @@ async function rowFor(s: Server, event: any, info: SessionInfo): Promise<Call> {
 }
 
 /** Handles OpenCode's `permission.evaluate` hook: sets `event.effect` / `event.message`. */
-export async function evaluate(s: Server, event: any): Promise<void> {
+export async function evaluate(s: Server, event: PermissionEvent): Promise<void> {
   let record: CallRecord | undefined;
   try {
     const info = await s.host.sessionInfo(event.sessionID);
@@ -91,7 +91,7 @@ export async function evaluate(s: Server, event: any): Promise<void> {
  */
 async function decide(
   s: Server,
-  event: any,
+  event: PermissionEvent,
   { record, info, resources, messages, command, tool }: Call,
 ): Promise<void> {
   const { global } = s.settings;

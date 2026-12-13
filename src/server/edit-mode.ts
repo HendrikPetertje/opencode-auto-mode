@@ -18,7 +18,7 @@ const PROBE = '.auto-mode-probe';
 
 function lastMatch(rules: readonly PermissionRule[], action: string, resource: string): PermissionRule | undefined {
   for (let i = rules.length - 1; i >= 0; i--) {
-    const rule = rules[i]!;
+    const rule = rules[i];
     // A catch-all allow (`"*": "allow"` in the user's config, appended after the agent's own rules) is about
     // not being prompted, not about unlocking edits for a read-only agent such as plan.
     if (rule.action === '*' && rule.effect === 'allow') continue;

@@ -1,7 +1,7 @@
 import { logError } from '../../utils/log.ts';
 import { withTimeout } from '../../utils/timeout.ts';
 import type { ResolvedOptions } from '../config.ts';
-import type { Ctx, SessionInfo } from '../types.ts';
+import type { Ctx, SessionID, SessionInfo } from '../types.ts';
 
 const CONTEXT_TIMEOUT_MS = 3_000;
 /** Tools of the memory plugin's MCP server (`memory_aim_memory_read_all`, ...). */
@@ -22,7 +22,7 @@ export function createHost(ctx: Ctx, options: ResolvedOptions) {
       directory: ctx.location?.directory,
     };
     try {
-      const got = await withTimeout<any>(ctx.session.get({ sessionID } as any), CONTEXT_TIMEOUT_MS);
+      const got = await withTimeout(ctx.session.get({ sessionID: sessionID as SessionID }), CONTEXT_TIMEOUT_MS);
       const directory: string | undefined = got?.location?.directory ?? ctx.location?.directory;
       const projectKey = got?.projectID ? `id:${got.projectID}` : `dir:${directory}`;
       const rootID = got?.parentID ? (await sessionInfo(got.parentID)).rootID : sessionID;
@@ -39,7 +39,10 @@ export function createHost(ctx: Ctx, options: ResolvedOptions) {
 
   const messagesFor = async (sessionID: string): Promise<unknown[]> => {
     try {
-      const messages = await withTimeout<any>(ctx.session.context({ sessionID } as any), CONTEXT_TIMEOUT_MS);
+      const messages = await withTimeout(
+        ctx.session.context({ sessionID: sessionID as SessionID }),
+        CONTEXT_TIMEOUT_MS,
+      );
       return Array.isArray(messages) ? messages : [];
     } catch (error) {
       logError(`session context ${sessionID}`, error);

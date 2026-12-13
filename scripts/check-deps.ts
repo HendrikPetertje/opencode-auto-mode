@@ -29,7 +29,7 @@ const sources = [
 for (const file of sources) {
   const text = readFileSync(`${root}${file}`, 'utf8');
   for (const match of text.matchAll(/(?:from\s+|import\s*\(\s*)['"]([^'"]+)['"]/g)) {
-    const specifier = match[1]!;
+    const specifier = match[1];
     if (external(specifier) && !peers.has(packageOf(specifier))) {
       problems.push(`${file} imports ${specifier}: add ${packageOf(specifier)} to peerDependencies`);
     }
@@ -39,7 +39,7 @@ for (const file of sources) {
 const bundle = `${root}dist/gui-experimental.cjs`;
 let required: string[] = [];
 try {
-  required = [...readFileSync(bundle, 'utf8').matchAll(/require\(\s*"([^"]+)"\s*\)/g)].map((match) => match[1]!);
+  required = [...readFileSync(bundle, 'utf8').matchAll(/require\(\s*"([^"]+)"\s*\)/g)].map((match) => match[1]);
 } catch {
   problems.push('dist/gui-experimental.cjs is missing: run `bun run build` first');
 }

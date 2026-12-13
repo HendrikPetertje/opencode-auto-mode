@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { field, isRecord } from '../shared/values.ts';
 import { parseJsonc } from '../utils/jsonc.ts';
 import { configDir } from '../utils/paths.ts';
 import { wildcard } from '../utils/wildcard.ts';
@@ -13,17 +14,17 @@ export interface Rule {
 function rulesIn(value: unknown): Rule[] {
   if (!Array.isArray(value)) return [];
   return value.filter(
-    (rule): rule is Rule =>
-      typeof rule?.action === 'string' &&
-      typeof rule?.resource === 'string' &&
-      ['allow', 'deny', 'ask'].includes(rule?.effect),
+    (rule: unknown): rule is Rule =>
+      typeof field(rule, 'action') === 'string' &&
+      typeof field(rule, 'resource') === 'string' &&
+      ['allow', 'deny', 'ask'].includes(String(field(rule, 'effect'))),
   );
 }
 
-function read(file: string): Record<string, any> | undefined {
+function read(file: string): Record<string, unknown> | undefined {
   try {
-    const value = parseJsonc(readFileSync(file, 'utf8'));
-    return value && typeof value === 'object' ? (value as Record<string, any>) : undefined;
+    const value: unknown = parseJsonc(readFileSync(file, 'utf8'));
+    return isRecord(value) ? value : undefined;
   } catch {
     return undefined;
   }
@@ -63,7 +64,7 @@ export function configuredRules(directory: string | undefined, agent: string | u
     const config = read(file);
     if (!config) continue;
     rules.push(...rulesIn(config.permissions));
-    if (agent) agentRules.push(...rulesIn(config.agents?.[agent]?.permissions));
+    if (agent) agentRules.push(...rulesIn(field(field(field(config, 'agents'), agent), 'permissions')));
   }
   return [...rules, ...agentRules];
 }
@@ -78,8 +79,8 @@ export function userDecides(rules: readonly Rule[], action: string, resources: r
   const deciding = resources.map((resource) =>
     rules.findLast((rule) => wildcard(action, rule.action) && wildcard(resource, rule.resource)),
   );
-  const specific = (rule: Rule | undefined) => rule !== undefined && rule.action !== '*';
+  const specific = (rule: Rule | undefined): rule is Rule => rule !== undefined && rule.action !== '*';
   // A specific ask or deny anywhere means OpenCode must ask (or block) anyway.
-  if (deciding.some((rule) => specific(rule) && rule!.effect !== 'allow')) return true;
+  if (deciding.some((rule) => specific(rule) && rule.effect !== 'allow')) return true;
   return deciding.every(specific);
 }

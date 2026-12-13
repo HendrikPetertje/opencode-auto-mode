@@ -1,16 +1,14 @@
+import { isRecord } from '../shared/values.ts';
+
 const MAX_TOOL_INPUT = 1500;
 
-function asRecord(value: unknown): Record<string, any> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, any>)
-    : undefined;
-}
+const asRecord = (value: unknown): Record<string, unknown> | undefined => (isRecord(value) ? value : undefined);
 
 function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-function toolInput(part: Record<string, any>): unknown {
+function toolInput(part: Record<string, unknown>): unknown {
   return asRecord(part.state)?.input;
 }
 
@@ -37,13 +35,13 @@ export interface Transcript {
  * where prompt injection lives, and the reviewer must judge what *you* asked.
  */
 export function buildTranscript(messages: readonly unknown[], count: number, skipToolID?: string): Transcript {
-  const records = messages.map(asRecord).filter((m): m is Record<string, any> => m !== undefined);
+  const records = messages.map(asRecord).filter((m): m is Record<string, unknown> => m !== undefined);
   const userIndexes = records.flatMap((m, i) => (m.type === 'user' ? [i] : []));
   const lastUser = userIndexes.at(-1);
-  const lastUserID = lastUser === undefined ? undefined : String(records[lastUser]!.id ?? lastUser);
+  const lastUserID = lastUser === undefined ? undefined : String(records[lastUser].id ?? lastUser);
   if (count === 0 || userIndexes.length === 0) return { text: '(no user messages included)', lastUserID };
 
-  const start = userIndexes[Math.max(0, userIndexes.length - count)]!;
+  const start = userIndexes[Math.max(0, userIndexes.length - count)];
   const lines: string[] = [];
   for (const message of records.slice(start)) {
     if (message.type === 'user' && typeof message.text === 'string' && message.text.trim()) {

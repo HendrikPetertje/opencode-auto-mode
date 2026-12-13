@@ -23,7 +23,7 @@ export function scanShell(command: string): ShellScan {
   };
 
   for (let i = 0; i < command.length; i++) {
-    const char = command[i]!;
+    const char = command[i];
     const next = command[i + 1];
 
     if (quote === "'") {
@@ -115,6 +115,6 @@ export function words(segment: string): string[] {
 /** Drops leading `VAR=value` assignments. */
 export function stripAssignments(tokens: string[]): string[] {
   let i = 0;
-  while (i < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i]!)) i++;
+  while (i < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i])) i++;
   return tokens.slice(i);
 }

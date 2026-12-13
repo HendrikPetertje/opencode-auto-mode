@@ -25,3 +25,6 @@ export const AutoMode = Rpc.define({
     show: { schema: object },
   },
 });
+
+/** The names of the RPC methods. */
+export type RpcMethod = keyof (typeof AutoMode)['methods'];

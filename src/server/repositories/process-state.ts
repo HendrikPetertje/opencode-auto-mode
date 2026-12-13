@@ -24,4 +24,9 @@ export interface ProcessState {
   readOnly?: Map<string, boolean>;
 }
 
-export const processState = (): ProcessState => ((globalThis as any).__opencodeAutoMode ??= {}) as ProcessState;
+declare global {
+  var __opencodeAutoMode: ProcessState | undefined;
+}
+
+/** Everything is optional on `ProcessState`: an earlier copy of the plugin (a hot reload keeps its object) may lack a field. */
+export const processState = (): ProcessState => (globalThis.__opencodeAutoMode ??= {});

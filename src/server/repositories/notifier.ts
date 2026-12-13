@@ -1,18 +1,20 @@
+import type { AutoMode } from '../../rpc.ts';
 import type { Notice } from '../../shared/notice.ts';
+import type { Ctx } from '../types.ts';
 
-type Emitter = { events: { emit: (name: string, payload: unknown) => Promise<unknown> } };
+declare const register: Ctx['rpc']['register'];
+type Registration = Awaited<ReturnType<typeof register<typeof AutoMode>>>;
 
 /** Tells the TUI and GUI what happened: a session's decisions changed (`*` = global settings), a toast, `/am show`. Attached once the RPC is registered. */
 export function createNotifier() {
-  let registration: Emitter | undefined;
-  const emit = (name: string, payload: unknown) => void registration?.events.emit(name, payload).catch(() => {});
+  let registration: Registration | undefined;
   return {
-    attach(next: Emitter) {
+    attach(next: Registration) {
       registration = next;
     },
-    changed: (rootID: string) => emit('changed', { rootID }),
-    notice: (notice: Notice) => emit('notice', notice),
-    show: (sessionID: string | undefined) => emit('show', { sessionID }),
+    changed: (rootID: string) => void registration?.events.emit('changed', { rootID }).catch(() => {}),
+    notice: (notice: Notice) => void registration?.events.emit('notice', { ...notice }).catch(() => {}),
+    show: (sessionID: string | undefined) => void registration?.events.emit('show', { sessionID }).catch(() => {}),
   };
 }
 

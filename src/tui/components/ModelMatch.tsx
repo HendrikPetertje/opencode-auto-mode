@@ -20,5 +20,5 @@ export function ModelMatch(props: { app: App; model: string | null }) {
       text: `Reviewer (${reviewer()}) and chat model (${current.providerID}) should match: on different providers reviews can't be priced or cached. Pick a ${current.providerID} reviewer.`,
     };
   };
-  return <text fg={message().color as any}>{message().text}</text>;
+  return <text fg={message().color}>{message().text}</text>;
 }

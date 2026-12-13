@@ -7,7 +7,7 @@ import { EDIT_ACTIONS } from '../tiers.ts';
 export async function registerToolHooks(s: Server) {
   const { ctx, settings, records, host, editModes } = s;
 
-  const before = await ctx.tool.hook('execute.before', async (event: any) => {
+  const before = await ctx.tool.hook('execute.before', async (event) => {
     try {
       if (records.has(String(event.id))) return;
       const info = await host.sessionInfo(event.sessionID);
@@ -35,9 +35,9 @@ export async function registerToolHooks(s: Server) {
     }
   });
 
-  const after = await ctx.tool.hook('execute.after', async (event: any) => {
+  const after = await ctx.tool.hook('execute.after', async (event) => {
     const record = records.get(String(event.id));
-    if (!record || record.status !== 'running') return;
+    if (record?.status !== 'running') return;
     record.status = 'allow';
     record.source = 'tool';
     record.reason =

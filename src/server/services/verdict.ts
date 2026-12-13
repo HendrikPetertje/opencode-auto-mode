@@ -2,6 +2,7 @@ import type { CallRecord, RecordSource } from '../../shared/records.ts';
 import type { Server } from '../context.ts';
 import { onDeny } from '../guard.ts';
 import { DENY_SUFFIX } from '../prompts.ts';
+import type { PermissionEvent } from '../types.ts';
 import { notifyAsk, notifyBlock } from './notify.ts';
 
 const MAX_CONSECUTIVE_DENIALS = 3;
@@ -18,7 +19,7 @@ const noteApproval = (s: Server, rootID: string) => {
 };
 
 /** Denies, unless too many denials in a row (or in total) say the user should look. Either way: on guard. */
-export function deny(s: Server, event: any, record: CallRecord, source: RecordSource, reason: string) {
+export function deny(s: Server, event: PermissionEvent, record: CallRecord, source: RecordSource, reason: string) {
   s.records.setGuard(record.rootID, onDeny(s.records.guard(record.rootID), { subject: record.subject, reason }));
   const counts = s.sessions.denials.get(record.rootID) ?? { consecutive: 0, total: 0 };
   counts.consecutive += 1;
@@ -38,14 +39,14 @@ export function deny(s: Server, event: any, record: CallRecord, source: RecordSo
   notifyBlock(s, record, reason);
 }
 
-export function allow(s: Server, event: any, record: CallRecord, source: RecordSource, reason: string) {
+export function allow(s: Server, event: PermissionEvent, record: CallRecord, source: RecordSource, reason: string) {
   event.effect = 'allow';
   event.message = `auto-mode: ${reason}`;
   noteApproval(s, record.rootID);
   s.records.settle(record, 'allow', source, reason);
 }
 
-export function escalate(s: Server, event: any, record: CallRecord, source: RecordSource, reason: string) {
+export function escalate(s: Server, event: PermissionEvent, record: CallRecord, source: RecordSource, reason: string) {
   event.effect = 'ask';
   event.message = `auto-mode: ${reason}`;
   noteApproval(s, record.rootID);

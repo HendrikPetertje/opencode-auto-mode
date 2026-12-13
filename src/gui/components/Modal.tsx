@@ -78,6 +78,10 @@ export function Modal(props: Props) {
     const i = list().findIndex((r) => r.action === o.action && r.subject === o.subject);
     if (i !== -1) select(i);
   };
+  const jumpToOrigin = () => {
+    const origin = record()?.allowedBy;
+    if (origin) jumpTo(origin);
+  };
   const toggleEnabled = () => void app.call('setGlobal', props.session, { enabled: !on() });
   const toggleYolo = () => void app.call('setGlobal', props.session, { yoloEdits: !state()?.yoloEdits });
 
@@ -103,7 +107,7 @@ export function Modal(props: Props) {
     else if (k === 'y') toggleYolo();
     else if (k === '-') toggleEnabled();
     else if (k === 'a' && !settings) toggleAllowed();
-    else if (k === 'o' && !settings && record()?.allowedBy) jumpTo(record()!.allowedBy!);
+    else if (k === 'o' && !settings && record()?.allowedBy) jumpToOrigin();
     else return;
     e.preventDefault();
   };
@@ -120,7 +124,7 @@ export function Modal(props: Props) {
   const onGuard = () => (state()?.guard ?? 0) > 0 && on();
   const description = () =>
     `${on() ? (state()?.model ?? 'no reviewer model') : "off: OpenCode's own rules apply"}${
-      onGuard() ? ` · on guard · ${state()!.guard} reviews left` : ''
+      onGuard() ? ` · on guard · ${state()?.guard ?? 0} reviews left` : ''
     } · ${costDetail(state()?.cost)}`;
 
   return (
@@ -143,7 +147,7 @@ export function Modal(props: Props) {
                   label: 'Open origin of an allow',
                   keys: ['o'],
                   disabled: !record()?.allowedBy,
-                  onSelect: () => record()?.allowedBy && jumpTo(record()!.allowedBy!),
+                  onSelect: jumpToOrigin,
                 },
                 { label: 'Config', keys: ['c'], onSelect: toggleView },
                 { label: 'File yolo', keys: ['y'], onSelect: toggleYolo },

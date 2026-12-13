@@ -15,7 +15,7 @@ export const OVERRIDES: readonly Override[] = ['deny', 'check', 'allow'];
 export function cycle(current: Override, step: -1 | 1): Override {
   const from = OVERRIDES.indexOf(current);
   const index = (from === -1 ? OVERRIDES.indexOf('check') : from) + step;
-  return OVERRIDES[Math.max(0, Math.min(OVERRIDES.length - 1, index))]!;
+  return OVERRIDES[Math.max(0, Math.min(OVERRIDES.length - 1, index))];
 }
 
 /** Identifies one exact call: the action plus its full command or resources. */

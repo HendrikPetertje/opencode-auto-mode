@@ -16,7 +16,7 @@ export function AskReason(props: { app: App; sessionID: string }) {
     data.session
       .family(sessionID())
       .flatMap((member) => data.session.permission.list(member) ?? [])
-      .map((request: any) => (typeof request.message === 'string' ? request.message : ''))
+      .map((request) => (typeof request.message === 'string' ? request.message : ''))
       .filter((message) => message.startsWith('auto-mode'))
       .map((message) => message.replace(/^auto-mode:\s*/, ''));
   return (
@@ -25,19 +25,19 @@ export function AskReason(props: { app: App; sessionID: string }) {
         <box
           flexDirection="column"
           border={['left']}
-          borderColor={COLOR.gold as any}
-          backgroundColor={COLOR.surface as any}
+          borderColor={COLOR.gold}
+          backgroundColor={COLOR.surface}
           paddingLeft={1}
           paddingRight={1}
         >
           <box flexDirection="row" gap={1}>
-            <text fg={COLOR.gold as any}>{ICON.shield}</text>
-            <text fg={COLOR.gold as any} attributes={TextAttributes.BOLD}>
+            <text fg={COLOR.gold}>{ICON.shield}</text>
+            <text fg={COLOR.gold} attributes={TextAttributes.BOLD}>
               Auto mode wants you to decide
             </text>
           </box>
           {reasons().map((reason) => (
-            <text fg={COLOR.muted as any}>{reason}</text>
+            <text fg={COLOR.muted}>{reason}</text>
           ))}
         </box>
       )}

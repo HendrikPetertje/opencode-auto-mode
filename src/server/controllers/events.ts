@@ -16,7 +16,7 @@ export function subscribeEvents(s: Server, signal: AbortSignal) {
       for await (const event of ctx.event.subscribe({
         types: ['permission.asked', 'permission.replied', 'session.agent.selected', 'session.permissions'],
         signal,
-      } as any) as AsyncIterable<any>) {
+      })) {
         if (event.type === 'session.agent.selected' || event.type === 'session.permissions') {
           const sessionID = event.data?.sessionID;
           if (typeof sessionID !== 'string') continue;

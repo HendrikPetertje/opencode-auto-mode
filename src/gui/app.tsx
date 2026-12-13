@@ -2,7 +2,8 @@ import { Command, MenuItem, Panel, type PanelTab, Slot, TitlebarItem } from '@op
 import { createEffect, on as track } from 'solid-js';
 import { parseCommand } from '../shared/commands.ts';
 import { emptyCost, formatUsd } from '../shared/cost.ts';
-import type { Notice } from '../shared/notice.ts';
+import { isNotice, type Notice } from '../shared/notice.ts';
+import { field } from '../shared/values.ts';
 import { Compact } from './components/Compact.tsx';
 import { Modal } from './components/Modal.tsx';
 import type { Ctx } from './declarations.ts';
@@ -21,12 +22,12 @@ export function setupApp(ctx: Ctx) {
   };
 
   const pickModel = async (session: Session) => {
-    let models: any[] = [];
+    let models: Awaited<ReturnType<typeof ctx.client.model.list>>['data'] = [];
     try {
-      const res: any = await (ctx.client as any).model.list({
-        location: session ? { directory: session.directory } : undefined,
+      const listed = await ctx.client.model.list({
+        location: session?.directory ? { directory: session.directory } : undefined,
       });
-      models = res?.data ?? res ?? [];
+      models = listed.data;
     } catch {}
     const value = await ctx.dialogs.select<string>({
       title: 'Auto mode reviewer model',
@@ -55,12 +56,14 @@ export function setupApp(ctx: Ctx) {
     });
 
   // Server messages: a toast (a reply to `/am` only where its session is on screen), and `/am show`.
-  state.on('notice', (notice: Notice) => {
+  state.on('notice', (notice) => {
+    if (!isNotice(notice)) return;
     if (notice.scope === 'session' && notice.sessionID !== ctx.sessions.current()?.id) return;
     toast(notice.title, notice.message, notice.variant);
   });
-  state.on('show', (event: { sessionID?: string }) => {
-    if (event?.sessionID && event.sessionID === ctx.sessions.current()?.id) open(ctx.sessions.current());
+  state.on('show', (event) => {
+    const sessionID = field(event, 'sessionID');
+    if (typeof sessionID === 'string' && sessionID === ctx.sessions.current()?.id) open(ctx.sessions.current());
   });
 
   /** `/auto-mode ...`: nothing or `show` opens the modal, anything else is a command the server runs. */

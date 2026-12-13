@@ -36,7 +36,7 @@ model-less copy next to the configured one.
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `bun test`                          | unit tests (`src/auto-mode.test.ts`)                                                                                  |
 | `bun run typecheck`                 | `tsc` twice: `tsconfig.json` (server, shared, utils, TUI; OpenTUI's JSX) and `tsconfig.gui.json` (GUI; Solid DOM JSX) |
-| `bun run check` / `lint` / `format` | Biome (`biome.json`: spaces, single quotes). `format` writes                                                          |
+| `bun run check` / `lint` / `format` | Biome (`biome.json`: spaces, single quotes). `noExplicitAny` and `noNonNullAssertion` are **errors**: type unknowns with `unknown` and the helpers in `src/shared/values.ts`; a `!` needs a `biome-ignore` that says why it can't be null. `format` writes |
 | `bun run build`                     | `vite build` -> `dist/gui-experimental.cjs` (gitignored; rebuild after a clone and after any GUI change)              |
 | `bun run verify`                    | typecheck + check + test + build; run before committing                                                               |
 

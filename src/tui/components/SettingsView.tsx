@@ -1,5 +1,6 @@
 import { usePlugin } from '@opencode/plugin/tui';
-import { TextAttributes } from '@opentui/core';
+import { type ScrollBoxRenderable, TextAttributes } from '@opentui/core';
+import { Show } from 'solid-js';
 import type { Payload } from '../../shared/payload.ts';
 import { settingText, settingValue } from '../../shared/view.ts';
 import { logFolderLabel } from '../logs.ts';
@@ -12,7 +13,7 @@ interface Props {
   state: () => Payload | undefined;
   row: () => number;
   activate: (index: number) => void;
-  scrollRef: (element: any) => void;
+  scrollRef: (element: ScrollBoxRenderable) => void;
 }
 
 export function SettingsView(props: Props) {
@@ -20,7 +21,7 @@ export function SettingsView(props: Props) {
   return (
     <scrollbox ref={props.scrollRef} flexGrow={1} flexBasis={0} minHeight={0}>
       {(props.state()?.rows ?? []).map((setting, index) => {
-        const value = () => settingValue(props.state()!, setting);
+        const value = () => settingValue(props.state(), setting);
         const guard = () => props.state()?.guard ?? 0;
         const color = () => {
           if (setting.key === 'resetGuard') return guard() > 0 ? COLOR.gold : COLOR.muted;
@@ -32,25 +33,25 @@ export function SettingsView(props: Props) {
             flexDirection="row"
             flexShrink={0}
             gap={1}
-            backgroundColor={index === props.row() ? (COLOR.surface as any) : undefined}
+            backgroundColor={index === props.row() ? COLOR.surface : undefined}
             onMouseUp={() => props.activate(index)}
           >
-            <text fg={COLOR.iris as any}>{ICON[setting.icon]}</text>
-            <text fg={ctx.theme.text.base as any} width={22}>
+            <text fg={COLOR.iris}>{ICON[setting.icon]}</text>
+            <text fg={ctx.theme.text.base} width={22}>
               {setting.label}
             </text>
-            <text fg={color() as any} attributes={TextAttributes.BOLD}>
-              {settingText(props.state()!, setting, logFolderLabel())}
+            <text fg={color()} attributes={TextAttributes.BOLD}>
+              {settingText(props.state(), setting, logFolderLabel())}
             </text>
           </box>
         );
       })}
       <box height={1} flexShrink={0} />
-      <text fg={COLOR.muted as any}>{props.state()?.rows[props.row()]?.description ?? ''}</text>
+      <text fg={COLOR.muted}>{props.state()?.rows[props.row()]?.description ?? ''}</text>
       <box height={1} flexShrink={0} />
       <ModelMatch app={props.app} model={props.state()?.model ?? null} />
-      {props.state()?.problem && <text fg={COLOR.love as any}>{props.state()!.problem}</text>}
-      <text fg={COLOR.muted as any}>Settings are remembered for this project.</text>
+      <Show when={props.state()?.problem}>{(problem) => <text fg={COLOR.love}>{problem()}</text>}</Show>
+      <text fg={COLOR.muted}>Settings are remembered for this project.</text>
     </scrollbox>
   );
 }

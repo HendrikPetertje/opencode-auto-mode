@@ -1,5 +1,6 @@
 import { parseCommand } from '../shared/commands.ts';
-import type { Notice } from '../shared/notice.ts';
+import { isNotice } from '../shared/notice.ts';
+import { field } from '../shared/values.ts';
 import { AskReason } from './components/AskReason.tsx';
 import { FooterIcon } from './components/FooterIcon.tsx';
 import { Modal } from './components/Modal.tsx';
@@ -29,8 +30,8 @@ export function setupApp(context: Context) {
       placeholder: 'Search models',
       current,
       options: models
-        .filter((model: any) => !model.type || model.type === 'chat' || model.type === 'language')
-        .map((model: any) => ({
+        .filter((model) => !model.type || model.type === 'chat' || model.type === 'language')
+        .map((model) => ({
           title: model.name ?? model.modelID,
           value: `${model.providerID}/${model.modelID}`,
           description: `${model.providerID}/${model.modelID}`,
@@ -44,7 +45,8 @@ export function setupApp(context: Context) {
   const app: App = { ...state, open, pickModel };
 
   // Server messages: a toast (a reply to `/am` only where its session is on screen), and `/am show`.
-  state.on('notice', (notice: Notice) => {
+  state.on('notice', (notice) => {
+    if (!isNotice(notice)) return;
     if (notice.scope === 'session' && notice.sessionID !== state.currentSession()) return;
     context.ui.toast.show({
       title: notice.title,
@@ -53,8 +55,9 @@ export function setupApp(context: Context) {
       sessionID: notice.sessionID,
     });
   });
-  state.on('show', (event: { sessionID?: string }) => {
-    if (event?.sessionID && event.sessionID === state.currentSession()) open(event.sessionID);
+  state.on('show', (event) => {
+    const sessionID = field(event, 'sessionID');
+    if (typeof sessionID === 'string' && sessionID === state.currentSession()) open(sessionID);
   });
 
   /** `/auto-mode ...`: nothing or `show` opens the modal, anything else is a command the server runs. */

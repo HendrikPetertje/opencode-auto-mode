@@ -38,17 +38,18 @@ export function parseCommand(text: string): Command {
     .filter(Boolean);
   const [first, second, third] = words;
   const value = (word: string | undefined) => (word === undefined ? undefined : switches[word]);
+  const [firstValue, secondValue, thirdValue] = [value(first), value(second), value(third)];
 
   if (!first || first === 'show' || first === 'open') return { kind: 'show' };
   if (first === 'help') return { kind: 'help' };
   if (first === 'status') return { kind: 'status' };
-  if (words.length === 1 && value(first) !== undefined) return { kind: 'enabled', value: value(first)! };
+  if (words.length === 1 && firstValue !== undefined) return { kind: 'enabled', value: firstValue };
   if (first === 'guard' && (second === 'off' || second === 'reset' || second === 'end')) return { kind: 'guard-off' };
-  if (first === 'yolo' && value(second) !== undefined) return { kind: 'yolo', value: value(second)! };
+  if (first === 'yolo' && secondValue !== undefined) return { kind: 'yolo', value: secondValue };
   if (first === 'notify') {
-    if (value(second) !== undefined && !third) return { kind: 'notify', channel: 'all', value: value(second)! };
-    if ((second === 'toast' || second === 'push') && value(third) !== undefined) {
-      return { kind: 'notify', channel: second, value: value(third)! };
+    if (secondValue !== undefined && !third) return { kind: 'notify', channel: 'all', value: secondValue };
+    if ((second === 'toast' || second === 'push') && thirdValue !== undefined) {
+      return { kind: 'notify', channel: second, value: thirdValue };
     }
   }
   return { kind: 'help', problem: `not understood: ${words.join(' ')}` };

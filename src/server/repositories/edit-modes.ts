@@ -1,7 +1,8 @@
+import { field } from '../../shared/values.ts';
 import { logError } from '../../utils/log.ts';
 import { withTimeout } from '../../utils/timeout.ts';
 import { type EditMode, editMode, type PermissionRule, permissionRules } from '../edit-mode.ts';
-import type { Ctx } from '../types.ts';
+import type { AgentID, Ctx, SessionID } from '../types.ts';
 import type { Notifier } from './notifier.ts';
 import { processState } from './process-state.ts';
 
@@ -23,10 +24,10 @@ export function createEditModes(ctx: Ctx, notifier: Notifier) {
     const cacheKey = `${agentID}\u0000${directory ?? ''}`;
     const cached = agentRules.get(cacheKey);
     if (cached && Date.now() - cached.at < AGENT_RULES_MS) return cached.value;
-    const value = withTimeout<any>(
-      (ctx as any).agent.get({ agentID, ...(directory ? { location: { directory } } : {}) }),
+    const value = withTimeout(
+      ctx.agent.get({ agentID: agentID as AgentID, ...(directory ? { location: { directory } } : {}) }),
       CONTEXT_TIMEOUT_MS,
-    ).then((got) => permissionRules(got?.data?.permissions ?? got?.permissions));
+    ).then((got) => permissionRules(field(field(got, 'data'), 'permissions') ?? field(got, 'permissions')));
     value.catch(() => agentRules.delete(cacheKey));
     agentRules.set(cacheKey, { at: Date.now(), value });
     return value;
@@ -43,7 +44,7 @@ export function createEditModes(ctx: Ctx, notifier: Notifier) {
     if (cached && Date.now() - cached.at < EDIT_MODE_MS) return cached.value;
     const value = (async () => {
       try {
-        const got = await withTimeout<any>(ctx.session.get({ sessionID } as any), CONTEXT_TIMEOUT_MS);
+        const got = await withTimeout(ctx.session.get({ sessionID: sessionID as SessionID }), CONTEXT_TIMEOUT_MS);
         const agentID: string | undefined = agent ?? got?.agent;
         const rules = agentID ? await rulesOfAgent(agentID, directory) : [];
         return editMode([...rules, ...permissionRules(got?.permissions)], directory);

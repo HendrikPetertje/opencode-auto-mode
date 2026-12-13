@@ -1,7 +1,8 @@
 import type { CallUsage } from '../../shared/cost.ts';
+import { field } from '../../shared/values.ts';
 import { logError } from '../../utils/log.ts';
 import { withTimeout } from '../../utils/timeout.ts';
-import type { Ctx, ModelRef } from '../types.ts';
+import type { Ctx, ModelRef, SessionID } from '../types.ts';
 import type { Records } from './records.ts';
 
 const REVIEW_TIMEOUT_MS = 30_000;
@@ -17,11 +18,16 @@ interface PendingReview {
 
 type Answer = { text: string; usage?: CallUsage };
 
-const textOf = (message: any): string => {
-  const content = message?.content;
+const textOf = (message: unknown): string => {
+  const content = field(message, 'content');
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
-  return content.map((part: any) => (typeof part?.text === 'string' ? part.text : '')).join('\n');
+  return content
+    .map((part: unknown) => {
+      const text = field(part, 'text');
+      return typeof text === 'string' ? text : '';
+    })
+    .join('\n');
 };
 
 /**
@@ -35,7 +41,6 @@ const textOf = (message: any): string => {
  * through `generate.text` (no cost reported, counted as unpriced).
  */
 export function createReviewer(ctx: Ctx, records: Records) {
-  const c = ctx as any;
   const pending = new Map<string, PendingReview>();
   /** `session + reviewer provider` pairs where model.resolve can't switch providers. */
   const textOnly = new Set<string>();
@@ -44,11 +49,12 @@ export function createReviewer(ctx: Ctx, records: Records) {
   let nonceCounter = 0;
 
   const viaText = async (model: ModelRef, system: string, question: string): Promise<Answer | undefined> => {
-    const api = c.experimental?.generate?.text ? c.experimental.generate : c.generate;
+    // `ctx.generate` is the older name of `ctx.experimental.generate.text`.
+    const api = typeof ctx.experimental?.generate?.text === 'function' ? ctx.experimental.generate : ctx.generate;
     const prompt = `${system}\n\n${question}`;
     for (let attempt = 1; attempt <= REVIEW_ATTEMPTS; attempt++) {
       try {
-        const result = await withTimeout<any>(api.text({ prompt, model }), REVIEW_TIMEOUT_MS);
+        const result = await withTimeout(api.text({ prompt, model }), REVIEW_TIMEOUT_MS);
         if (typeof result?.text === 'string') return { text: result.text };
       } catch (error) {
         logError(`review attempt ${attempt} (generate.text)`, error);
@@ -67,8 +73,8 @@ export function createReviewer(ctx: Ctx, records: Records) {
     const entry: PendingReview = { sessionID, model, system, shaped: false, mismatch: false };
     pending.set(nonce, entry);
     try {
-      const result = await withTimeout<any>(
-        ctx.session.generate({ sessionID, prompt: `${question}\n\n[review ${nonce}]` } as any),
+      const result = await withTimeout(
+        ctx.session.generate({ sessionID: sessionID as SessionID, prompt: `${question}\n\n[review ${nonce}]` }),
         REVIEW_TIMEOUT_MS,
       );
       if (entry.mismatch) {
@@ -115,26 +121,27 @@ export function createReviewer(ctx: Ctx, records: Records) {
 
   /** Registers the two hooks that shape review calls. Returns what to dispose on shutdown. */
   const register = async () => {
-    const resolveHook = await (ctx.session.hook as any)('experimental.model.resolve', (event: any) => {
+    const resolveHook = await ctx.session.hook('experimental.model.resolve', (event) => {
       if (event.kind !== 'generate') return;
       const entries = pendingFor(event.sessionID);
       if (entries.length === 0) return;
       // Concurrent reviews in one session share the same reviewer (one project setting).
-      const model = entries[0]!.model;
+      const model = entries[0].model;
       if (event.model?.providerID === model.providerID) {
-        event.model = { providerID: model.providerID, id: model.id };
+        event.model = { providerID: event.model.providerID, id: model.id as typeof event.model.id };
       } else {
         // Only models of the session's own provider can be swapped in.
         for (const entry of entries) entry.mismatch = true;
       }
     });
 
-    const generateHook = await (ctx.session.hook as any)('generate', (event: any) => {
+    const generateHook = await ctx.session.hook('generate', (event) => {
       if (pending.size === 0 || !Array.isArray(event.messages)) return;
       const last = event.messages.at(-1);
+      if (!last) return;
       const text = textOf(last);
       const match = text.match(/\[review (am-[a-z0-9]+-[a-z0-9]+)\]\s*$/);
-      const entry = match ? pending.get(match[1]!) : undefined;
+      const entry = match ? pending.get(match[1]) : undefined;
       if (!entry) return;
       // Only the review question goes out: no session history, no tools.
       event.system = [{ type: 'text', text: entry.system }];

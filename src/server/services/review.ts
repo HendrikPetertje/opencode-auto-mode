@@ -18,7 +18,7 @@ import {
 import { sandboxOn } from '../repositories/sandbox.ts';
 import { fileChanging } from '../tiers.ts';
 import { buildTranscript } from '../transcript.ts';
-import type { ModelRef, SessionInfo } from '../types.ts';
+import type { ModelRef, PermissionEvent, SessionInfo } from '../types.ts';
 import { allow, deny, escalate } from './verdict.ts';
 
 /** Marks the row as being reviewed and tells the UIs. */
@@ -40,7 +40,7 @@ async function documentsFor(s: Server, info: SessionInfo, settings: ProjectSetti
 /** The reviewer decides this call: a quick check first, then the full reasoning. Applies the verdict to the event. */
 export async function review(
   s: Server,
-  event: any,
+  event: PermissionEvent,
   record: CallRecord,
   info: SessionInfo,
   messages: unknown[],
@@ -114,7 +114,7 @@ export async function review(
 /** "Always allow" on a `alikeTools` tool: does the reviewer find this call alike to one the user allowed? */
 export async function alikeCheck(
   s: Server,
-  event: any,
+  event: PermissionEvent,
   record: CallRecord,
   info: SessionInfo,
   messages: unknown[],
