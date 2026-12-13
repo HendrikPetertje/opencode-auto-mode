@@ -205,16 +205,16 @@ and the total gets a `+`.
 
 In the modal:
 
-| Key | Does |
-|---|---|
-| `j` `k` `g` `G` | scroll (arrow keys, `Home` and `End` work too) |
-| `h` / `l` | toggle mode: what happens to this command for the rest of the session (deny · check · allow); left/right work too |
-| `a` | filter allowed (the footer button, foam while on): only the calls you set allow on (newest per command), hiding the calls they allowed later; press again for all |
-| `o` | jump to the call whose allow covered the selected one |
-| `c` | settings (and back) |
-| `y` | file yolo: ON (foam), OFF (grey), or Inactive (gold) while the agent is read-only. Turning it on in a read-only agent shows a notice. |
-| `-` | auto mode on/off |
-| `esc` | close |
+| Key             | Does                                                                                                                                                              |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `j` `k` `g` `G` | scroll (arrow keys, `Home` and `End` work too)                                                                                                                    |
+| `h` / `l`       | toggle mode: what happens to this command for the rest of the session (deny · check · allow); left/right work too                                                 |
+| `a`             | filter allowed (the footer button, foam while on): only the calls you set allow on (newest per command), hiding the calls they allowed later; press again for all |
+| `o`             | jump to the call whose allow covered the selected one                                                                                                             |
+| `c`             | settings (and back)                                                                                                                                               |
+| `y`             | file yolo: ON (foam), OFF (grey), or Inactive (gold) while the agent is read-only. Turning it on in a read-only agent shows a notice.                             |
+| `-`             | auto mode on/off                                                                                                                                                  |
+| `esc`           | close                                                                                                                                                             |
 
 "Allow" shows as **allow tool** or **allow alike**, depending on the tool (see
 above). The line under the modes says which. Press `a` to see only the calls
@@ -224,14 +224,14 @@ an allow, set its call back to check or deny.
 
 In settings, move with `j` / `k`; `space`, `enter` or a click toggles a setting, opens the model picker or runs the action; `h` / `l` change values:
 
-| Setting | |
-|---|---|
-| Reviewer model | `space` opens the model picker |
-| Global AGENTS.md / Project AGENTS.md | send them to the reviewer |
-| Global memory / Project memory | send them to the reviewer (only shown with the memory plugin) |
-| Recent messages | how many of your messages the reviewer sees (`h` / `l`) |
-| Review | `all`, or `prompts` to only review what would otherwise ask you |
-| Reset vigilance mode | shows the guarded reviews left; `space` ends it for this session |
+| Setting                              |                                                                  |
+| ------------------------------------ | ---------------------------------------------------------------- |
+| Reviewer model                       | `space` opens the model picker                                   |
+| Global AGENTS.md / Project AGENTS.md | send them to the reviewer                                        |
+| Global memory / Project memory       | send them to the reviewer (only shown with the memory plugin)    |
+| Recent messages                      | how many of your messages the reviewer sees (`h` / `l`)          |
+| Review                               | `all`, or `prompts` to only review what would otherwise ask you  |
+| Reset vigilance mode                 | shows the guarded reviews left; `space` ends it for this session |
 
 Settings are remembered per project; on/off and yolo are remembered everywhere.
 
@@ -247,36 +247,46 @@ The plugin also has a part for OpenCode Desktop (`gui.tsx`, the `./gui-experimen
 - **Keys:** `<leader>d` (the `keybind` option; the leader chord is `ctrl+o`, change it with the plugin option `leader`)
   and `/auto-mode`.
 
-Build it once (the bundle is not committed, `dist/` is ignored), without installing anything in the plugin folder:
+Build it once (the bundle is not committed, `dist/` is ignored):
 
 ```bash
 cd ~/.config/opencode/configured-plugins/auto-mode
-podman run --rm -v "$PWD":/src:ro -v "$PWD/dist":/out docker.io/library/node:24 sh -c \
-  'mkdir /app && cd /app && cp -r /src/* . && npm i --silent @opencode/plugin@latest vite@7 vite-plugin-solid@2 solid-js@1.9 effect \
-   && npx vite build && cp dist/gui-experimental.cjs /out/'
+bun install
+bun run build
 ```
 
 Then restart OpenCode once so its background service offers the desktop part (check `opencode api get /api/plugin`:
-the plugin lists `"gui": true`). Rebuild after changing `gui.tsx`; the open windows reload by themselves.
+the plugin lists `"gui": true`). Rebuild after changing the desktop part (`gui.tsx`, `src/gui`, `src/shared`); the open windows reload by themselves.
+
+## Development
+
+```bash
+bun install          # once
+bun run verify       # typecheck, Biome (lint + format), tests, GUI build
+bun run format       # write Biome's formatting (spaces, single quotes)
+```
+
+The server and terminal parts run from the TypeScript source; only the desktop part needs `bun run build`.
+`OUTLINE.md` explains how the code is organised.
 
 ## Options
 
-| Option | Default | |
-|---|---|---|
-| `model` | required | `"provider/model"`; the default reviewer. Pick another per project in settings (space on **Reviewer model**). Keep it on the same provider as your chat model: only then are reviews priced and cached. |
-| `messages` | `10` | how many of your recent messages the reviewer sees |
-| `includeAgentsMd` | `true` | `true`/`false`, or `{ "global": true, "project": false }` |
-| `memory` | `"auto"` | use the `.aim` memory: `"auto"` when the memory plugin's tools (`*aim_memory_*`) are registered, `true` always, `false` never. Without it the memory settings are hidden and nothing is read, so auto mode works on its own |
-| `includeMemory` | `true` | same shape as `includeAgentsMd`; only applies when memory is in use |
-| `memoryDir` | `"~/.aim"` | global memory directory |
-| `memoryFile` | `"memory-current.jsonl"` | file name inside `.aim` directories |
-| `yoloEdits` | `true` | allow file edits inside the project without review |
-| `enabled` | `true` | on/off at first start (the toggle is remembered after that) |
-| `review` | `"all"` | `"prompts"` to only review what would otherwise ask you |
-| `log` | `true` | write decisions to `~/.local/state/opencode-auto-mode/decisions.jsonl` (latest 1000 kept; **Open log folder** in settings opens it) |
-| `keybind` | `"<leader>d"` | opens the modal |
-| `alikeTools` | `["shell", "execute", "webfetch", "read", "grep", "glob"]` | tools where "allow" means **allow alike** (reviewer-checked) instead of the whole tool. Wildcards work (`"github_*"`); `[]` makes every allow a whole-tool allow |
-| `policy` | built in | `{ "trusted": [], "blocks": [], "exceptions": [] }` replaces the reviewer's rules |
+| Option            | Default                                                    |                                                                                                                                                                                                                             |
+| ----------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`           | required                                                   | `"provider/model"`; the default reviewer. Pick another per project in settings (space on **Reviewer model**). Keep it on the same provider as your chat model: only then are reviews priced and cached.                     |
+| `messages`        | `10`                                                       | how many of your recent messages the reviewer sees                                                                                                                                                                          |
+| `includeAgentsMd` | `true`                                                     | `true`/`false`, or `{ "global": true, "project": false }`                                                                                                                                                                   |
+| `memory`          | `"auto"`                                                   | use the `.aim` memory: `"auto"` when the memory plugin's tools (`*aim_memory_*`) are registered, `true` always, `false` never. Without it the memory settings are hidden and nothing is read, so auto mode works on its own |
+| `includeMemory`   | `true`                                                     | same shape as `includeAgentsMd`; only applies when memory is in use                                                                                                                                                         |
+| `memoryDir`       | `"~/.aim"`                                                 | global memory directory                                                                                                                                                                                                     |
+| `memoryFile`      | `"memory-current.jsonl"`                                   | file name inside `.aim` directories                                                                                                                                                                                         |
+| `yoloEdits`       | `true`                                                     | allow file edits inside the project without review                                                                                                                                                                          |
+| `enabled`         | `true`                                                     | on/off at first start (the toggle is remembered after that)                                                                                                                                                                 |
+| `review`          | `"all"`                                                    | `"prompts"` to only review what would otherwise ask you                                                                                                                                                                     |
+| `log`             | `true`                                                     | write decisions to `~/.local/state/opencode-auto-mode/decisions.jsonl` (latest 1000 kept; **Open log folder** in settings opens it)                                                                                         |
+| `keybind`         | `"<leader>d"`                                              | opens the modal                                                                                                                                                                                                             |
+| `alikeTools`      | `["shell", "execute", "webfetch", "read", "grep", "glob"]` | tools where "allow" means **allow alike** (reviewer-checked) instead of the whole tool. Wildcards work (`"github_*"`); `[]` makes every allow a whole-tool allow                                                            |
+| `policy`          | built in                                                   | `{ "trusted": [], "blocks": [], "exceptions": [] }` replaces the reviewer's rules                                                                                                                                           |
 
 The `includeAgentsMd`, `includeMemory`, `messages` and `review` options set the
 defaults; the settings view changes them per project.

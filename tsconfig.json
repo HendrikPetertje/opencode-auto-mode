@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "preserve",
+    "jsxImportSource": "@opentui/solid",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["bun", "node"]
+  },
+  "include": [
+    "index.ts",
+    "tui.tsx",
+    "src/server/**/*",
+    "src/shared/**/*",
+    "src/utils/**/*",
+    "src/tui/**/*",
+    "src/rpc.ts",
+    "src/**/*.test.ts"
+  ]
+}

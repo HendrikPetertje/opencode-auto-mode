@@ -9,17 +9,31 @@
   },
   "scripts": {
     "test": "bun test",
-    "build": "vite build"
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.gui.json",
+    "lint": "biome lint",
+    "format": "biome format --write",
+    "check": "biome check",
+    "build": "vite build",
+    "verify": "bun run typecheck && bun run check && bun test && bun run build && bun run check:deps",
+    "check:deps": "bun scripts/check-deps.ts"
   },
   "peerDependencies": {
-    "@opencode/plugin": "^2.3.0",
+    "@opencode/plugin": "^2.5.1",
     "@opentui/core": ">=0.8.4",
     "@opentui/solid": ">=0.8.4",
     "solid-js": ">=1.9.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@opencode/plugin": "2.5.1",
+    "@opencode/theme": "2.5.1",
+    "@opentui/core": "0.9.17",
+    "@opentui/solid": "0.9.17",
+    "@types/bun": "1.4.5",
+    "@types/node": "26.6.12",
+    "solid-js": "^1.9.0",
+    "typescript": "7.0.2",
     "vite": "^7.0.0",
-    "vite-plugin-solid": "^2.11.0",
-    "solid-js": "^1.9.0"
+    "vite-plugin-solid": "^2.11.0"
   }
 }

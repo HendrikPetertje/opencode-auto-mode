@@ -5,18 +5,20 @@ the patterns they follow, and the traps. User-facing docs are in `README.md`.
 
 ## What it is
 
-An OpenCode **V2** plugin (`@opencode/plugin` 2.3.x) with three halves loaded from
+An OpenCode **V2** plugin (`@opencode/plugin` 2.5.x) with three halves loaded from
 one package (`package.json` `exports`: `.` -> `index.ts`, `./tui` -> `tui.tsx`,
 `./gui-experimental` -> `dist/gui-experimental.cjs`, built from `gui.tsx`):
 
-- **Server half** (`index.ts`): hooks `permission.evaluate` and decides
+- **Server half** (`index.ts` + `src/server`): hooks `permission.evaluate` and decides
   allow / deny / ask for each permission check, using fast rules first and a
   reviewer model (`ctx.experimental.generate.text`) for the rest.
-- **TUI half** (`tui.tsx`): sidebar list, footer icon, modal. It has **no
+- **TUI half** (`tui.tsx` + `src/tui`): sidebar list, footer icon, modal. It has **no
   access to server options or state** and talks to the server only through
   the RPC in `src/rpc.ts`.
-- **GUI half** (`gui.tsx`, OpenCode Desktop): same features as the TUI half, in
+- **GUI half** (`gui.tsx` + `src/gui`, OpenCode Desktop): same features as the TUI half, in
   Solid + DOM. See "Desktop GUI half" below.
+
+The server and TUI halves are loaded as TypeScript source. Only the GUI half needs a build.
 
 Registered in `~/.config/opencode/opencode.jsonc` as
 `{ "package": "./configured-plugins/auto-mode", "options": { "model": "provider/model", ... } }`.
@@ -24,33 +26,48 @@ It lives in `configured-plugins/`, not `plugins/`: OpenCode auto-loads every
 directory under `plugins/` **without options**, which would load a second,
 model-less copy next to the configured one.
 
+## Local development
+
+`bun install` once (dev copies of the host-provided packages `@opencode/plugin`, `@opencode/theme`, `@opentui/*` and
+`solid-js` are installed for type checks and the build; at runtime the host provides them, so they are
+`peerDependencies`). Then:
+
+| Command                             | What it does                                                                                                          |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `bun test`                          | unit tests (`src/auto-mode.test.ts`)                                                                                  |
+| `bun run typecheck`                 | `tsc` twice: `tsconfig.json` (server, shared, utils, TUI; OpenTUI's JSX) and `tsconfig.gui.json` (GUI; Solid DOM JSX) |
+| `bun run check` / `lint` / `format` | Biome (`biome.json`: spaces, single quotes). `format` writes                                                          |
+| `bun run build`                     | `vite build` -> `dist/gui-experimental.cjs` (gitignored; rebuild after a clone and after any GUI change)              |
+| `bun run verify`                    | typecheck + check + test + build; run before committing                                                               |
+
+Two JSX runtimes live in one package, so a file belongs to exactly one half: `src/tui` imports `@opentui/*`,
+`src/gui` imports `solid-js` DOM and `@opencode/plugin/gui`. `src/shared` and `src/utils` must not import either
+(and `src/shared` must not import Node APIs: the browser build will use it).
+
 ## File map
 
-| File | Role | Imports from |
-|---|---|---|
-| `index.ts` | Server plugin. Storage, session lookups, records, RPC handlers, the evaluate pipeline, reviewer calls, event subscription for "always" replies. | everything in `src/` |
-| `tui.tsx` | TUI plugin. Solid/OpenTUI components `Modal`, `Sidebar`, `FooterIcon`; keymap; colours. | `src/rpc.ts`, `src/records.ts`, `src/overrides.ts`, `src/settings.ts` (types + pure helpers only) |
-| `gui.tsx` | Desktop GUI plugin (`Plugin.define` from `@opencode/plugin/gui`). One file: state/RPC glue, `Modal`, `Compact` (side panel), registry contributions. | `src/rpc.ts`, `src/records.ts`, `src/overrides.ts`, `src/cost.ts`, `src/settings.ts` (types + pure helpers only), `gui/icons/shield.svg` |
-| `src/rpc.ts` | `Rpc.define` with methods `state`, `setGlobal`, `setSetting`, `setOverride` and event `changed`. Loose `{type:"object"}` schemas. | `@opencode/plugin/rpc` |
-| `src/options.ts` | Parses plugin options into `Options`. `parseModel` splits `"provider/model"` on the **first** `/`. Missing model -> `problem` string (plugin still runs, review-tier calls escalate to the user). | - |
-| `src/settings.ts` | `GlobalSettings` (enabled, yoloEdits; global) and `ProjectSettings` (reviewer `model`, AGENTS.md/memory toggles, messages, review scope; per project). `model` is set via `setSetting({ key: "model", value })` from the TUI picker (`ui.dialog.select`), never via `adjust`; `reviewerFor(settings)` falls back to the `model` option. Defaults come from options. `SETTING_ROWS` drives the modal's settings view; `adjust` applies space/h/l. Rows can also be actions (`ActionKey`): `resetGuard` is handled in `setSetting` before any stored setting and ends the session's vigilance. | `options.ts` (type) |
-| `src/tiers.ts` | Instant classification: `allow` (read-only tools/commands, subagent starts, yolo in-project edits, reads outside the project), `deny` (catastrophic regexes), `review` (everything else). `websearch` is deliberately **not** in `SAFE_ACTIONS`: its query leaves the machine and can carry data out. `sensitivePath`: any dot segment (`.env`, `.aws/`, `.config/`) or secret file name; a shell segment, `read` resource or yolo edit that mentions one is never instant (also inside `--flag=` and `VAR=` values). `grep`/`glob` tools stay instant: their resource is the pattern, not the searched path. `EDIT_ACTIONS`. With `readOnly`: no yolo, and a shell command with a file redirect or a `FILE_WRITERS` program / `sed -i` is an instant deny marked `readOnly`. | `shell.ts` |
-| `src/shell.ts` | Quote-aware split of a shell command into segments; flags substitution/eval (`dynamic`) and file redirects (`writes`). Not a real parser: it only has to be conservative. | - |
-| `src/edit-mode.ts` | Read-only agents. `editMode(rules, directory)` probes `edit` on a project file over the agent's + session's rules (last match wins, like OpenCode) but **skips `action: "*"` allow rules**: the user's catch-all allow is appended after plan's `edit: deny` and would otherwise unlock it. Returns `{ readOnly, editable }` (`editable` = specific edit allows, e.g. plan's `~/.opencode/plan/*`). `editableByAgent` checks an edit tool call against them. `permissionRules` sanitises API payloads. | `wildcard.ts` |
-| `src/config-rules.ts` | Reads `permissions` from all OpenCode config files in precedence order (global, ancestors' `opencode.json(c)`, ancestors' `.opencode/`), plus `agents.<agent>.permissions`. `userDecides` = the user wrote a rule for this specific tool/command -> leave OpenCode's decision alone. | `jsonc.ts`, `paths.ts`, `wildcard.ts` |
-| `src/overrides.ts` | Per-session user choices: `deny` / `check` / `allow` (modal row modes; "always" on a prompt = `allow`). `exactKey(action, subject)` identifies a call. `addAllow` / `removeAllow`: `allow` puts the tool in `always`, or for tools matching the `alikeTools` option (`isAlikeTool`, wildcards; `DEFAULT_ALIKE_TOOLS` = `shell`, `execute`, `webfetch`, `read`, `grep`, `glob`) an `AlikeEntry` the reviewer checks. The list reaches the TUI in the `state` payload. | `wildcard.ts` |
-| `src/transcript.ts` | Builds the reviewer's view of the session: last N user messages and every tool call since, **without** assistant text or tool output. `findToolCommand` recovers the full shell command by tool-call ID; `findToolCall` recovers the input behind a catch-all `*` permission (MCP tools), so the subject is the real input, or `inside execute: <code>` for Code Mode calls. | - |
-| `src/documents.ts` | Collects global/project `AGENTS.md`, global/project memory (`.aim/<memoryFile>` JSONL rendered as lines) and `AUTO_MODE_INSTRUCTIONS.md` (global config dir, then nearest `.opencode/`). Instructions are always included; the rest follows `ProjectSettings`. | `paths.ts`, `settings.ts` |
-| `src/reviewer.ts` | Prompt building (`systemPrompt` = fixed, cacheable; `questionPrompt` = per call), default policy (trusted / blocks / exceptions, overridable via `options.policy`), answer parsing. `ReviewRequest.sandbox` adds a `SANDBOX MODE` section to the question (never to the system prompt, which must stay cacheable); `ReviewRequest.readOnly` adds `READ-ONLY AGENT` the same way. | `documents.ts`, `options.ts` (types) |
-| `src/records.ts` | `CallRecord` (one row in the UI), status/source enums (`sandbox` = decided because of sandbox-mode, `edits-off` = refused because the agent is read-only), `shorten`. Shared by both halves. | `overrides.ts` (type) |
-| `src/cost.ts` | Per-session reviewer cost totals, `$` formatting, cached share. | - |
-| `src/guard.ts` | Vigilance after a deny: `Guard { remaining, recent }`. `onDeny` resets to `GUARD_REVIEWS` (10) and keeps the last 3 denials; `onReview` counts down and clears `recent` at 0. | - |
-| `src/log.ts` | Appends to `~/.local/state/opencode-auto-mode/decisions.jsonl` and `plugin.log` through one queue per file; trims each back to the last 1000 lines (`keepLast`) once it reaches 1050. The settings row `openLogs` is a TUI-only action (spawns `open`/`xdg-open`; the server ignores it). | `paths.ts` |
-| `src/paths.ts` | `configDir()` (respects `XDG_CONFIG_HOME`), `stateDir()` (respects `XDG_STATE_HOME`), `expandHome`. | - |
-| `src/jsonc.ts`, `src/wildcard.ts` | JSONC -> JSON; OpenCode wildcard semantics (`*` any incl. `/`, `?` one char). | - |
-| `src/auto-mode.test.ts` | `bun test` for every pure module. No OpenCode imports. | pure modules |
+Entries stay in the package root because `package.json` `exports` and `vite.config.ts` point at them.
 
-## The evaluate pipeline (`index.ts`, `permission.hook("evaluate")`)
+| Path                       | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `index.ts`                 | Server entry. Builds the `Server` context, registers the controllers, returns the combined dispose. No logic.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `tui.tsx`                  | TUI entry: `Plugin.define({ id, setup: setupApp })`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `gui.tsx`                  | GUI entry: `Plugin.define({ ...declarations, setup: setupApp })`. `vite.config.ts` bundles it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `src/rpc.ts`               | `Rpc.define` with methods `state`, `setGlobal`, `setSetting`, `setOverride` and event `changed`. Loose `{type:"object"}` schemas. The only thing the halves share besides `src/shared`.                                                                                                                                                                                                                                                                                                                                                                                          |
+| `src/shared/`              | Used by the server and the UIs; pure, no Node APIs, no UI framework. `records.ts` (`CallRecord`, status/source enums, `shorten`), `overrides.ts` (modes, `exactKey`, `addAllow`/`removeAllow`, `isAlikeTool`), `settings.ts` (`GlobalSettings`, `ProjectSettings`, `SETTING_ROWS`, `adjust`, `effectiveSettings`), `options.ts` (plugin options, `parseModel`), `cost.ts`, `payload.ts` (the `state` RPC payload as the UIs see it), `view.ts` (view-model helpers both UIs use: `costDetail`, `visibleRecords`, `allowedOrigins`, `overrideLabel`, `allowHint`, `settingText`). |
+| `src/utils/`               | Generic helpers: `paths.ts` (`configDir`, `stateDir`, `expandHome`), `log.ts`, `jsonc.ts`, `wildcard.ts`, `shell.ts` (quote-aware splitter, flags `dynamic` / `writes`), `timeout.ts`, `describe.ts`.                                                                                                                                                                                                                                                                                                                                                                            |
+| `src/server/*.ts`          | Pure server rules, unit tested: `tiers.ts` (instant classification, `EDIT_ACTIONS`, `fileChanging`), `prompts.ts` (system/question prompts, default policy, answer parsing), `transcript.ts`, `documents.ts`, `edit-mode.ts`, `config-rules.ts`, `guard.ts`, `config.ts` (`resolveOptions`, `NO_MODEL`), `types.ts`, `context.ts` (the `Server` object everything receives).                                                                                                                                                                                                     |
+| `src/server/repositories/` | State and everything we ask OpenCode: `store.ts` (`ctx.storage`), `process-state.ts` (the shared `globalThis` object), `settings.ts`, `sessions.ts` (overrides, `always`, `alikes`, approvals, refusals, denial counts), `records.ts` (rows, cost, guard, debounced persistence), `host.ts` (session lookup, messages, memory plugin check), `edit-modes.ts`, `reviewer.ts` (calls the reviewer model + its two hooks), `notifier.ts` (the `changed` event), `sandbox.ts`.                                                                                                       |
+| `src/server/services/`     | Decisions: `evaluate.ts` (the pipeline), `review.ts` (triage / reasoning / alike questions), `verdict.ts` (`allow` / `deny` / `escalate`, backstop), `overrides.ts` (user overrides and "always allow"), `state-payload.ts`.                                                                                                                                                                                                                                                                                                                                                     |
+| `src/server/controllers/`  | Entry points: `rpc.ts`, `tool-hooks.ts`, `permission-hook.ts`, `events.ts`. Parse input, call a service, return.                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `src/tui/`                 | `app.tsx` (registers slots and the keybind, owns `open` and `pickModel`), `state.ts` (store, RPC glue, `changed` events, spinner), `theme.ts` (icons, palette, `statusGlyph`), `logs.ts`, `components/` (`Modal`, `DecisionsView`, `SettingsView`, `ModelMatch`, `Sidebar`, `FooterIcon`, `AskReason`).                                                                                                                                                                                                                                                                          |
+| `src/gui/`                 | `app.tsx` (registrations), `state.ts`, `theme.ts`, `declarations.ts` (icons, and the `Ctx` type), `leader.ts` (leader-key shortcuts on the document), `icons/shield.svg`, `components/` (`Modal`, `DecisionsView`, `SettingsView`, `Compact`).                                                                                                                                                                                                                                                                                                                                   |
+| `src/auto-mode.test.ts`    | `bun test` for every pure module. No OpenCode imports.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+
+Dependency direction: entries -> `app.tsx` / controllers -> components / services -> repositories -> pure modules.
+`shared` and `utils` import nothing above them; the server never imports `tui` or `gui`, and they never import it.
+
+## The evaluate pipeline (`src/server/services/evaluate.ts`, hooked by `controllers/permission-hook.ts`)
 
 OpenCode calls the hook after its own rules, for `allow` and `ask` results
 (configured `deny` never reaches it). Saved "always" approvals are already
@@ -83,14 +100,14 @@ The order below matters:
     With the sandbox on, `shell` and `external_directory` reviews set `ReviewRequest.sandbox`.
     With a read-only agent, `shell` and edit reviews set `ReviewRequest.readOnly` (MCP tools don't: memory writes aren't file edits).
 
-### Decision rules (prompt, `src/reviewer.ts`)
+### Decision rules (prompt, `src/server/prompts.ts`)
 
 - DENY only when a block rule matches without exception or explicit authorization.
 - ASK for real side effects outside the trusted boundary the user didn't request, or when the user asked to be asked. The reviewer stands in for a human approver: unsure means ask, not refuse.
 - ALLOW ordinary work inside the trusted boundary, read-only actions, and what the user asked for.
 - Triage answers BLOCK (go to full review) for anything outside the boundary, near a block rule, or when the user asked to be asked; otherwise a harmless call would never reach ASK.
 
-### Vigilance (`src/guard.ts`)
+### Vigilance (`src/server/guard.ts`)
 
 Every call to `deny()` (reviewer, catastrophic, override, refused, and the
 backstop's would-be deny) runs `onDeny`: the root session is on guard for the
@@ -98,9 +115,9 @@ next 10 reviewed calls, and each new deny resets the count. Stored with the
 records; shown as a gold shield and "on guard · N reviews left"; ended early
 by the `resetGuard` settings row.
 
-### How a review call is made (`ask` in `index.ts`)
+### How a review call is made (`ask` in `src/server/repositories/reviewer.ts`)
 
-- The prompt is split in `src/reviewer.ts`: `systemPrompt` (role, policy,
+- The prompt is split in `src/server/prompts.ts`: `systemPrompt` (role, policy,
   background docs, reviewer instructions; **nothing per call**, so providers
   can cache it) and `questionPrompt` (transcript first, pending action and
   answer format last). Keep that split when editing prompts.
@@ -118,30 +135,30 @@ by the `resetGuard` settings row.
   sessions on another provider (`textOnly`), and for the rest of the process
   once the session path fails or the hook didn't run (`sessionPathBroken`).
   It reports no cost; those reviews count as `unpriced` and the total shows `+`.
-- `src/cost.ts` keeps a `CostTotal` per root session, stored with the records
+- `src/shared/cost.ts` keeps a `CostTotal` per root session, stored with the records
   (`records:<rootID>` = `{ list, cost, guard }`) and shown in the sidebar header and
   the modal's top-right.
 
-`deny()` has a backstop: 3 denials in a row or 20 per session -> ask instead.
+`deny()` (`services/verdict.ts`) has a backstop: 3 denials in a row or 20 per session -> ask instead.
 Errors anywhere -> ask (fail toward the user, never toward allow).
 
 ## State and where it lives
 
-| State | Scope | Storage |
-|---|---|---|
-| `GlobalSettings` (on/off, yolo) | all projects | `ctx.storage` key `global` |
-| `ProjectSettings` | project (`id:<projectID>`, else `dir:<path>`) | `ctx.storage` key `project:<key>` |
-| Overrides (exact deny/allow per call), `always` tools and reviewer-checked `alikes` | root session (subagent sessions share their parent's) | `ctx.storage` key `session:<rootID>` |
-| Records (the UI list, max 300 per root session), cost total, vigilance guard | root session | `ctx.storage` key `records:<rootID>` = `{ list, cost, guard }`, debounced 500 ms, flushed on unload. On load, `running`/`reviewing` rows become `off` ("interrupted by a plugin reload"). Call `ensureRecords(rootID)` before touching a session's records, cost or guard. |
-| Reviewer cache, refusals, denial counts | process memory | gone on a server restart |
-| Read-only (edit mode) per root session | process memory (`shared.readOnly`) | recomputed from OpenCode on demand |
-| Memory plugin present (`memoryAvailable`) | per plugin copy | `ctx.tool.list()` has a tool matching `/(^\|_)aim_memory_/`, cached 30 s; the `memory` option `true`/`false` skips the check |
-| Decision log, error log | disk | `stateDir()`, outside every watched directory |
+| State                                                                               | Scope                                                 | Storage                                                                                                                                                                                                                                                                     |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GlobalSettings` (on/off, yolo)                                                     | all projects                                          | `ctx.storage` key `global`                                                                                                                                                                                                                                                  |
+| `ProjectSettings`                                                                   | project (`id:<projectID>`, else `dir:<path>`)         | `ctx.storage` key `project:<key>`                                                                                                                                                                                                                                           |
+| Overrides (exact deny/allow per call), `always` tools and reviewer-checked `alikes` | root session (subagent sessions share their parent's) | `ctx.storage` key `session:<rootID>`                                                                                                                                                                                                                                        |
+| Records (the UI list, max 300 per root session), cost total, vigilance guard        | root session                                          | `ctx.storage` key `records:<rootID>` = `{ list, cost, guard }`, debounced 500 ms, flushed on unload. On load, `running`/`reviewing` rows become `off` ("interrupted by a plugin reload"). Call `records.ensure(rootID)` before touching a session's records, cost or guard. |
+| Reviewer cache, refusals, denial counts                                             | process memory                                        | gone on a server restart                                                                                                                                                                                                                                                    |
+| Read-only (edit mode) per root session                                              | process memory (`processState().readOnly`)            | recomputed from OpenCode on demand                                                                                                                                                                                                                                          |
+| Memory plugin present (`host.memoryAvailable`)                                      | per plugin copy                                       | `ctx.tool.list()` has a tool matching `/(^\|_)aim_memory_/`, cached 30 s; the `memory` option `true`/`false` skips the check                                                                                                                                                |
+| Decision log, error log                                                             | disk                                                  | `stateDir()`, outside every watched directory                                                                                                                                                                                                                               |
 
 The server runs one copy of the plugin per location (the home directory and each
 project), plus a new copy on every hot reload. Hooks run in the session's
 project copy, but the TUI's RPC can land in another copy. So every in-memory map
-and `GlobalSettings` live in one object on `globalThis.__opencodeAutoMode`, shared by
+and `GlobalSettings` live in one object on `globalThis.__opencodeAutoMode` (`repositories/process-state.ts`), shared by
 all copies in the process. Create any new mutable state there too, and mutate
 `global` in place, never reassign it.
 
@@ -152,7 +169,7 @@ plugin runs shell commands in an OS sandbox per project. The two plugins never
 import each other; they meet on `globalThis` (same server process):
 
 - sandbox-mode publishes `globalThis.__opencodeSandboxMode.isSandboxed(directory)`.
-  auto-mode reads it through `sandboxOn(directory)` in `index.ts`; missing
+  auto-mode reads it through `sandboxOn(directory)` in `src/server/repositories/sandbox.ts`; missing
   means "not sandboxed", so auto-mode works the same without the plugin.
 - sandbox-mode reads `globalThis.__opencodeAutoMode.global.enabled`.
 - sandbox-mode marks its own denies (`webfetch` to a refused host) with a
@@ -168,17 +185,17 @@ import each other; they meet on `globalThis` (same server process):
   per session + agent. Lookup failure -> "not read-only" (old behaviour), never a deny.
 - OpenCode itself evaluates last-match over the same list, so with the user's `"*": "allow"` it lets plan mode edit
   (plan is held back only by its system reminder). `editMode` skips catch-all allows on purpose; don't "fix" that.
-- `shared.readOnly` (rootID -> boolean) tracks the root session's mode for the TUI; `noteEditMode` emits `changed`
+- `processState().readOnly` (rootID -> boolean) tracks the root session's mode for the UIs; `editModes.note` emits `changed`
   when it flips. Updated from `state`, `execute.before`, `evaluate`, and the `session.agent.selected` /
   `session.permissions` events (which also clear the cache).
-- TUI: `readOnly` in the `state` payload. `yoloStyle`: ON foam / OFF muted / Inactive gold (yolo on but read-only).
+- TUI: `readOnly` in the `state` payload. `yoloStyle` (`src/tui/theme.ts`): ON foam / OFF muted / Inactive gold (yolo on but read-only).
   Turning yolo on while read-only still stores it and shows a warning toast.
 
 ## Memory is optional
 
 The `.aim` memory comes from a separate plugin (memory MCP). Auto mode must work
 without it. Every memory read goes through `effectiveSettings(settings,
-await memoryAvailable())` before `collectDocuments`, and the settings rows go
+await host.memoryAvailable())` before `collectDocuments`, and the settings rows go
 through `visibleRows`, so without the plugin the memory rows are hidden and
 `setSetting` ignores them. Keep any new memory feature behind the same check.
 
@@ -194,7 +211,7 @@ through `visibleRows`, so without the plugin the memory rows are hidden and
 - The sidebar and footer icon take the session from the route (`currentSession()`),
   not the slot's `sessionID`: a new chat draws the sidebar before its session
   exists, and the slot does not pass the new ID.
-- The TUI caches payloads in `context.storage.memory("auto-mode")` keyed by
+- The TUI (`src/tui/state.ts`) caches payloads in `context.storage.memory("auto-mode")` keyed by
   session ID (`"home"` without one), plus a spinner frame and a count of
   mounted sidebars. `FooterIcon` renders only when no sidebar is mounted.
 - `AskReason` (slot `session.composer.top`): OpenCode's permission prompt does
@@ -204,7 +221,7 @@ through `visibleRows`, so without the plugin the memory rows are hidden and
 - The TUI logs RPC failures to `plugin.log` (`tui …`), except `rpc.unavailable`
   while the server is still starting.
 
-## Desktop GUI half (`gui.tsx`)
+## Desktop GUI half (`gui.tsx`, `src/gui`)
 
 Experimental API (`./gui-experimental`, docs: https://opencode.ai/docs/build/plugins/gui).
 It runs `setup` in every desktop window and talks to the server only through
@@ -213,19 +230,13 @@ It runs `setup` in every desktop window and talks to the server only through
 re-fetch. The server half is unchanged and shared by TUI and desktop.
 
 **Build** (needs one prebuilt CommonJS file; `dist/` is gitignored, so rebuild after a clone):
-`vite.config.ts` uses the `gui()` preset from `@opencode/plugin/gui/vite`
-(`entry: "gui.tsx"`). Build in a throwaway container so no `node_modules` land in the
-watched config dir:
-
-```sh
-cd ~/.config/opencode/configured-plugins/auto-mode
-podman run --rm -v "$PWD":/src:ro -v "$PWD/dist":/out docker.io/library/node:22 sh -c 'mkdir /app && cd /app && cp -r /src/gui /src/gui.tsx /src/src /src/vite.config.ts /src/package.json . && npm i --silent --no-audit --no-fund @opencode/plugin@latest vite@7 vite-plugin-solid@2 solid-js@1.9 effect typescript >/dev/null 2>&1; npx vite build 2>&1 | tail -1; cp dist/gui-experimental.cjs /out/; npx tsc --noEmit --jsx preserve --jsxImportSource solid-js --moduleResolution bundler --module esnext --target esnext --allowImportingTsExtensions --skipLibCheck --types vite/client gui.tsx'
-```
-
-Use `@opencode/plugin@latest` for the type check: 2.3.2 types lack `icons`. Each rebuild
-reloads the GUI in every window by itself.
+`bun run build` runs `vite build`; `vite.config.ts` uses the `gui()` preset from `@opencode/plugin/gui/vite`
+(`entry: "gui.tsx"`). Each rebuild reloads the GUI in every window by itself. `bun run typecheck` checks the GUI with
+`tsconfig.gui.json` (Solid DOM JSX, `vite/client` for `?raw` imports). `src/gui/declarations.ts` declares the icons apart
+from the setup so `Ctx` (`ctx.icons.shield` and the rest) is typed in every file of `src/gui`.
 
 **Loading gotchas**
+
 - Desktop reads plugins only from the global `opencode.jsonc` (already registered) and
   from its own background service (the one the CLI shares).
 - The service decides `features.gui` when it loads the package. After first adding the
@@ -237,20 +248,21 @@ reloads the GUI in every window by itself.
 **Where it shows up** (the desktop has no sidebar or footer slots; its layout is a session
 header, a big tabbed side region and the composer):
 
-| Place | API | Notes |
-|---|---|---|
-| Header button next to context/details | `Slot` `session.header` (`order: -10`) | `IconButton` with shield, spinner while reviewing, tooltip with cost; opens the Auto mode side tab (`ctx.layout.open`), not the modal |
-| Side-region tab "Auto mode" | `Panel` (`region: "side"`) + `MenuItem` `session.panel` | `Compact`: no header; a full scrolling list of decisions (clicking a row opens the modal on it; the title is green for an `allow` override and red for `deny`, like the modal's list), no row limit. Sticky footer: left `[shield, no click] [✎ "File yolo" while yolo is on] [price]` (shield = spinner while a record is `reviewing`, "ask" colour while on guard, dimmed when off, tooltip with the state), right `[open details] [settings] [ON/OFF]`. Below 380px of footer width a container query (`.am-label`) hides the button texts and leaves the icons (tooltips keep the names). Opened from the header button, or the side region's **+** menu |
-| Start screen (no session) | `TitlebarItem` | Only returned when `ctx.sessions.current()` is undefined |
-| Command | `Command` `open`, slash `/auto-mode` | |
+| Place                                 | API                                                     | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Header button next to context/details | `Slot` `session.header` (`order: -10`)                  | `IconButton` with shield, spinner while reviewing, tooltip with cost; opens the Auto mode side tab (`ctx.layout.open`), not the modal                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Side-region tab "Auto mode"           | `Panel` (`region: "side"`) + `MenuItem` `session.panel` | `Compact`: no header; a full scrolling list of decisions (clicking a row opens the modal on it; the title is green for an `allow` override and red for `deny`, like the modal's list), no row limit. Sticky footer: left `[shield, no click] [✎ "File yolo" while yolo is on] [price]` (shield = spinner while a record is `reviewing`, "ask" colour while on guard, dimmed when off, tooltip with the state), right `[open details] [settings] [ON/OFF]`. Below 380px of footer width a container query (`.am-label`) hides the button texts and leaves the icons (tooltips keep the names). Opened from the header button, or the side region's **+** menu |
+| Start screen (no session)             | `TitlebarItem`                                          | Only returned when `ctx.sessions.current()` is undefined                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Command                               | `Command` `open`, slash `/auto-mode`                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 There is deliberately **no** composer pill and no `window.bottom` strip (the app has no
 bottom bar; the pill was removed at the user's request).
 
 **Modal** (`ctx.dialogs.open` + `ctx.ui.Dialog`, size `x-large`): same views as the TUI
-modal (decisions list + details, settings). Keys are handled by `onKeyDown` on a focused
-wrapper (`j k g G h l a o c y -`, space/enter in settings, ctrl+d/u; esc closes via the
+modal (decisions list + details, settings). Keys are handled by a `keydown` listener on the
+document (so they keep working after a click moved focus; `Modal.tsx`) (`j k g G h l a o c y -`, space/enter in settings, ctrl+d/u; esc closes via the
 dialog). Layout rules learnt the hard way:
+
 - Content height is `clamp(220px, calc(100vh - 620px), 520px)` and the wrapper has
   `overflow: hidden`; otherwise the dialog body scrolls on top of the inner scrollers.
 - Right column = meta + `pre` (flex 1, `min-height: 0`, scrolls) + `Controls` (the
@@ -271,8 +283,8 @@ part), side-region tab auto-open, a visible file-yolo state (only in the `more` 
 
 ## Patterns to keep
 
-- **Pure modules + thin glue.** Logic lives in `src/*` without OpenCode
-  imports so it can be unit tested; `index.ts` / `tui.tsx` only wire it up.
+- **Pure modules + thin glue.** Rules live in `src/shared`, `src/utils` and the flat `src/server/*.ts` without OpenCode
+  imports so they can be unit tested; repositories, services, controllers and the UI components only wire them up.
   Add tests to `src/auto-mode.test.ts` for any new rule.
 - **Fail toward the user.** Unknown, unclear or failed -> `ask`. Never default to `allow`.
 - **The reviewer never sees assistant text or tool output** (prompt-injection
@@ -284,18 +296,18 @@ part), side-region tab auto-open, a visible file-yolo state (only in the `more` 
 - **Colours** follow the terminal palette via `RGBA.fromIndex` (1 love, 2 pine,
   3 gold, 4 foam, 5 iris, 8 muted) with Rosé Pine hex fallbacks.
 - **Keys in the modal** are registered with `ctx.keymap.layer` inside the
-  component (priority 10, mode `global`), so they disappear when it closes.
+  component (`src/tui/components/Modal.tsx`) (priority 10, mode `global`), so they disappear when it closes.
   The open command `auto-mode.open` uses `options.keybind` (default
   `<leader>d`); `cli.json` can override it by ID.
-- **Settings rows** go through one `activate(index)` in `tui.tsx`, used by
+- **Settings rows** go through one `activate(index)` in `src/tui/components/Modal.tsx`, used by
   `space`, `enter` and mouse clicks: toggle, model picker, or the row's action.
   `enter` returns `false` outside the settings view so OpenCode keeps it.
   `h`/`l` (`sideways`) only change values and skip picker/action rows.
 - **Survive hot reloads.** Editing any plugin file reloads it in the running
   server, and the reload can pair a new `index.ts` with an older copy of a
   `src/*` module. Give every new option or state field a fallback where
-  `index.ts` reads it (see `alikeTools`, `state.always ??= []`), and keep shared
-  state on `globalThis.__opencodeAutoMode`. Restart OpenCode after larger changes.
+  `src/server` reads it (see `resolveOptions`, `state.always ??= []`), and keep shared
+  state on `globalThis.__opencodeAutoMode` (`processState()`). Restart OpenCode after larger changes.
 - **Don't shadow Solid imports** in components: the sidebar's local `on()` once
   hid `on` from `solid-js` (now imported as `track`) and crashed the slot.
 - **Guard optional values with `<Show keyed>`**, not `cond() ? (...) : ...`: the inner
@@ -321,14 +333,12 @@ part), side-region tab auto-open, a visible file-yolo state (only in the `more` 
 
 ## Testing
 
-```sh
-podman run --rm -v ~/.config/opencode/configured-plugins/auto-mode/src:/app/src:ro -w /app docker.io/oven/bun:1 bun test
-```
-
-Type check: install `@opencode/plugin@2.3.0 @opencode/theme@2.3.0
-@opentui/core @opentui/solid solid-js@1.9 typescript @types/node` in a
-throwaway container (solid-js **1.9**, not 2.x) and run `tsc` with
-`jsxImportSource: "@opentui/solid"`, `allowImportingTsExtensions`.
+`bun test` runs the unit tests of the pure modules. `bun run verify` is the full gate (typecheck, Biome, tests, build).
+Type checks use solid-js **1.9**, not 2.x. The server's decision chain has no unit tests of its own; when you change
+`services/evaluate.ts`, `review.ts` or `verdict.ts`, compare behaviour before and after: run the old and the new
+`index.ts` (`git archive` of the old commit) against the same fake `ctx` (storage, `session.get/generate`, hooks,
+`rpc.register`, `event.subscribe`) in a throwaway container and diff the transcripts. That is how the `src/server` split
+was verified (identical across ~4000 lines of decisions, payloads, notifications and stored state).
 
 ## Known gaps
 
@@ -349,7 +359,7 @@ throwaway container (solid-js **1.9**, not 2.x) and run `tsc` with
 
 - Starting one (`subagent` / `task`) is an instant allow: the check carries
   only the agent ID, never the task, so there is nothing to review.
-- Calls *inside* a subagent: records, overrides, caches, denial counts and
+- Calls _inside_ a subagent: records, overrides, caches, denial counts and
   cost belong to the root session. The review runs on the subagent's own
   session, and `ReviewRequest.mainTranscript` adds the root session's
   transcript with a note that the subagent's "USER" is the main agent, not the
