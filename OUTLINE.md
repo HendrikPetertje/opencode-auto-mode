@@ -32,13 +32,13 @@ model-less copy next to the configured one.
 `solid-js` are installed for type checks and the build; at runtime the host provides them, so they are
 `peerDependencies`). Then:
 
-| Command                             | What it does                                                                                                          |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `bun test`                          | unit tests (`src/auto-mode.test.ts`)                                                                                  |
-| `bun run typecheck`                 | `tsc` twice: `tsconfig.json` (server, shared, utils, TUI; OpenTUI's JSX) and `tsconfig.gui.json` (GUI; Solid DOM JSX) |
+| Command                             | What it does                                                                                                                                                                                                                                               |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun test`                          | unit tests (`src/auto-mode.test.ts`)                                                                                                                                                                                                                       |
+| `bun run typecheck`                 | `tsc` twice: `tsconfig.json` (server, shared, utils, TUI; OpenTUI's JSX) and `tsconfig.gui.json` (GUI; Solid DOM JSX)                                                                                                                                      |
 | `bun run check` / `lint` / `format` | Biome (`biome.json`: spaces, single quotes). `noExplicitAny` and `noNonNullAssertion` are **errors**: type unknowns with `unknown` and the helpers in `src/shared/values.ts`; a `!` needs a `biome-ignore` that says why it can't be null. `format` writes |
-| `bun run build`                     | `vite build` -> `dist/gui-experimental.cjs` (gitignored; rebuild after a clone and after any GUI change)              |
-| `bun run verify`                    | typecheck + check + test + build; run before committing                                                               |
+| `bun run build`                     | `vite build` -> `dist/gui-experimental.cjs` (gitignored; rebuild after a clone and after any GUI change)                                                                                                                                                   |
+| `bun run verify`                    | typecheck + check + test + build; run before committing                                                                                                                                                                                                    |
 
 Two JSX runtimes live in one package, so a file belongs to exactly one half: `src/tui` imports `@opentui/*`,
 `src/gui` imports `solid-js` DOM and `@opencode/plugin/gui`. `src/shared` and `src/utils` must not import either
