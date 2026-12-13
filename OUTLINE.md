@@ -239,8 +239,8 @@ header, a big tabbed side region and the composer):
 
 | Place | API | Notes |
 |---|---|---|
-| Header button next to context/details | `Slot` `session.header` (`order: -10`) | `IconButton` with shield, spinner while reviewing, tooltip with cost; opens the modal |
-| Side-region tab "Auto mode" | `Panel` (`region: "side"`) + `MenuItem` `session.panel` | `Compact`: heading + cost on top (opens modal), full scrolling list of decisions, sticky footer with `more` (opens modal) and the ON/OFF toggle. No row limit. Opened from the side region's **+** menu |
+| Header button next to context/details | `Slot` `session.header` (`order: -10`) | `IconButton` with shield, spinner while reviewing, tooltip with cost; opens the Auto mode side tab (`ctx.layout.open`), not the modal |
+| Side-region tab "Auto mode" | `Panel` (`region: "side"`) + `MenuItem` `session.panel` | `Compact`: no header; a full scrolling list of decisions (clicking a row opens the modal on it; the title is green for an `allow` override and red for `deny`, like the modal's list), no row limit. Sticky footer: left `[shield, no click] [✎ "File yolo" while yolo is on] [price]` (shield = spinner while a record is `reviewing`, "ask" colour while on guard, dimmed when off, tooltip with the state), right `[open details] [settings] [ON/OFF]`. Below 380px of footer width a container query (`.am-label`) hides the button texts and leaves the icons (tooltips keep the names). Opened from the header button, or the side region's **+** menu |
 | Start screen (no session) | `TitlebarItem` | Only returned when `ctx.sessions.current()` is undefined |
 | Command | `Command` `open`, slash `/auto-mode` | |
 

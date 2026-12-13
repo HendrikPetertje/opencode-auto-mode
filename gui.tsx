@@ -359,18 +359,9 @@ export default Plugin.define({
       const state = () => store.states[key(props.session)];
       const on = () => state()?.enabled ?? false;
       const rows = () => visible(state());
+      const reviewing = () => state()?.records?.some((r) => r.status === "reviewing") ?? false;
       return (
         <div style={{ display: "flex", "flex-direction": "column", height: "100%", "min-height": "0" }}>
-          <div
-            style={{ display: "flex", gap: "8px", "align-items": "center", cursor: "pointer", padding: "8px 12px", "flex-shrink": 0 }}
-            onClick={() => openModal(props.session)}
-          >
-            <ui.Icon name={ctx.icons.shield} size="small" />
-            <b style={{ color: on() ? undefined : MUTED }}>Auto mode</b>
-            <Show when={state()?.yoloEdits}><span title="file yolo">✎</span></Show>
-            <Show when={(state()?.guard ?? 0) > 0}><span style={{ color: TONE.ask }} title="on guard">⚠</span></Show>
-            <span style={{ color: MUTED, "margin-left": "auto" }}>{formatUsd(state()?.cost ?? emptyCost())}</span>
-          </div>
           <div style={{ flex: 1, "min-height": "0", "overflow-y": "auto", padding: "0 12px" }}>
             <For each={rows()}>
               {(r) => (
@@ -379,20 +370,40 @@ export default Plugin.define({
                   onClick={() => openModal(props.session, r.id)}
                 >
                   <span style={{ color: on() ? glyph(r).color : MUTED }}>{glyph(r).text} </span>
-                  <span style={{ color: MUTED }}>{shorten(r, 80)}</span>
+                  <span style={{ color: r.override === "deny" ? TONE.deny : r.override === "allow" ? TONE.allow : MUTED }}>{shorten(r, 80)}</span>
                 </div>
               )}
             </For>
             <Show when={rows().length === 0}><div style={{ color: MUTED }}>no tool calls yet</div></Show>
           </div>
           <div
-            style={{ display: "flex", gap: "8px", "justify-content": "flex-end", "align-items": "center", padding: "8px 12px", "border-top": "1px solid var(--border-weak-base, rgba(128,128,128,.25))", "flex-shrink": 0 }}
+            style={{ "container-type": "inline-size", display: "flex", gap: "8px", "align-items": "center", padding: "8px 12px", "border-top": "1px solid var(--border-weak-base, rgba(128,128,128,.25))", "flex-shrink": 0 }}
           >
-            <ui.Button variant="ghost" size="small" icon="menu" onClick={() => openModal(props.session)}>open details</ui.Button>
-            <ui.Button variant="ghost" size="small" icon="settings-gear" onClick={() => openModal(props.session, undefined, "settings")}>settings</ui.Button>
-            <ui.Button variant={on() ? "contrast" : "ghost"} size="small" onClick={() => void call("setGlobal", props.session, { enabled: !on() })}>
-              {on() ? "ON" : "OFF"}
-            </ui.Button>
+            <style>{"@container (max-width: 380px) { .am-label { display: none; } }"}</style>
+            <div style={{ display: "flex", gap: "8px", "align-items": "center", "min-width": "0" }}>
+              <ui.Tooltip value={on() ? ((state()?.guard ?? 0) > 0 ? `Auto mode on guard · ${state()!.guard} reviews left` : "Auto mode on") : "Auto mode off"}>
+                <span style={{ display: "inline-flex", "align-items": "center", color: !on() ? MUTED : (state()?.guard ?? 0) > 0 ? TONE.ask : undefined }}>
+                  <Show when={reviewing()} fallback={<ui.Icon name={ctx.icons.shield} size="small" />}>
+                    <ui.Loader size="small" />
+                  </Show>
+                </span>
+              </ui.Tooltip>
+              <Show when={state()?.yoloEdits}>
+                <ui.Tooltip value="File yolo"><span>✎</span></ui.Tooltip>
+              </Show>
+              <span style={{ color: MUTED, "white-space": "nowrap" }}>{formatUsd(state()?.cost ?? emptyCost())}</span>
+            </div>
+            <div style={{ display: "flex", gap: "8px", "align-items": "center", "margin-left": "auto", "flex-shrink": 0 }}>
+              <ui.Tooltip value="Open details">
+                <ui.Button variant="ghost" size="small" icon="menu" onClick={() => openModal(props.session)}><span class="am-label">open details</span></ui.Button>
+              </ui.Tooltip>
+              <ui.Tooltip value="Settings">
+                <ui.Button variant="ghost" size="small" icon="settings-gear" onClick={() => openModal(props.session, undefined, "settings")}><span class="am-label">settings</span></ui.Button>
+              </ui.Tooltip>
+              <ui.Button variant={on() ? "contrast" : "ghost"} size="small" onClick={() => void call("setGlobal", props.session, { enabled: !on() })}>
+                {on() ? "ON" : "OFF"}
+              </ui.Button>
+            </div>
           </div>
         </div>
       );
@@ -428,7 +439,8 @@ export default Plugin.define({
       };
     });
 
-    // In a session: next to the context and details buttons in the header.
+    // In a session: next to the context and details buttons in the header. It opens the Auto mode tab in the side region
+    // (the native view); the tab's heading and buttons lead on to the modal.
     ctx.add(Slot, {
       at: "session.header",
       order: -10,
@@ -444,7 +456,7 @@ export default Plugin.define({
               variant="ghost"
               busy={reviewing()}
               pressed={state()?.enabled}
-              onClick={() => openModal(input.session)}
+              onClick={() => ctx.layout.open(`${ctx.id}:decisions`, input.session)}
             />
           </ctx.ui.Tooltip>
         );
