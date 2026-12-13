@@ -1,9 +1,11 @@
-import { createEffect, For, Show, on as track } from 'solid-js';
+import { createEffect, createSignal, For, Show, on as track } from 'solid-js';
 import { emptyCost, formatUsd } from '../../shared/cost.ts';
+import { DEFAULT_ALIKE_TOOLS } from '../../shared/overrides.ts';
 import { shorten } from '../../shared/records.ts';
 import { visibleRecords } from '../../shared/view.ts';
 import type { App, Session } from '../state.ts';
 import { glyph, MUTED, TONE } from '../theme.ts';
+import { RecordMenu } from './RecordMenu.tsx';
 
 /** The side-panel tab: the latest decisions, with a strip of status and buttons at the bottom. */
 export function Compact(props: { app: App; session: Session }) {
@@ -21,6 +23,13 @@ export function Compact(props: { app: App; session: Session }) {
   const rows = () => visibleRecords(state());
   const reviewing = () => state()?.records?.some((r) => r.status === 'reviewing') ?? false;
   const onGuard = () => (state()?.guard ?? 0) > 0;
+  // The right-click menu follows the record by id, so it shows the live choice and disappears if the record is gone.
+  const [menu, setMenu] = createSignal<{ id: string; x: number; y: number } | undefined>();
+  const openMenu = () => {
+    const at = menu();
+    const record = at && state()?.records.find((r) => r.id === at.id);
+    return at && record ? { ...at, record } : undefined;
+  };
   return (
     <div style={{ display: 'flex', 'flex-direction': 'column', height: '100%', 'min-height': '0' }}>
       <div style={{ flex: 1, 'min-height': '0', 'overflow-y': 'auto', padding: '0 12px' }}>
@@ -35,6 +44,10 @@ export function Compact(props: { app: App; session: Session }) {
                 padding: '2px 0',
               }}
               onClick={() => app.open(props.session, r.id)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                setMenu({ id: r.id, x: event.clientX, y: event.clientY });
+              }}
             >
               <span style={{ color: on() ? glyph(r).color : MUTED }}>{glyph(r).text} </span>
               <span style={{ color: r.override === 'deny' ? TONE.deny : r.override === 'allow' ? TONE.allow : MUTED }}>
@@ -113,6 +126,21 @@ export function Compact(props: { app: App; session: Session }) {
           </ui.Button>
         </div>
       </div>
+      <Show when={openMenu()}>
+        {(open) => (
+          <RecordMenu
+            record={open().record}
+            x={open().x}
+            y={open().y}
+            alike={state()?.alikeTools ?? DEFAULT_ALIKE_TOOLS}
+            onPick={(value) => {
+              setMenu(undefined);
+              void app.call('setOverride', props.session, { recordID: open().record.id, value });
+            }}
+            onClose={() => setMenu(undefined)}
+          />
+        )}
+      </Show>
     </div>
   );
 }
