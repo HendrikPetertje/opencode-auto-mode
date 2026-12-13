@@ -1,3 +1,5 @@
+import { parseCommand } from '../shared/commands.ts';
+import type { Notice } from '../shared/notice.ts';
 import { AskReason } from './components/AskReason.tsx';
 import { FooterIcon } from './components/FooterIcon.tsx';
 import { Modal } from './components/Modal.tsx';
@@ -41,6 +43,28 @@ export function setupApp(context: Context) {
 
   const app: App = { ...state, open, pickModel };
 
+  // Server messages: a toast (a reply to `/am` only where its session is on screen), and `/am show`.
+  state.on('notice', (notice: Notice) => {
+    if (notice.scope === 'session' && notice.sessionID !== state.currentSession()) return;
+    context.ui.toast.show({
+      title: notice.title,
+      message: notice.message,
+      variant: notice.variant,
+      sessionID: notice.sessionID,
+    });
+  });
+  state.on('show', (event: { sessionID?: string }) => {
+    if (event?.sessionID && event.sessionID === state.currentSession()) open(event.sessionID);
+  });
+
+  /** `/auto-mode ...`: nothing or `show` opens the modal, anything else is a command the server runs. */
+  const runText = async (text: string) => {
+    if (parseCommand(text).kind === 'show') return open(state.currentSession());
+    const answer = await state.command(state.currentSession(), text);
+    if (answer?.message)
+      context.ui.toast.show({ title: 'Auto mode', message: answer.message, variant: answer.variant });
+  };
+
   const stopSidebar = context.ui.slot({
     append: 'sidebar.content',
     render: (input) => <Sidebar app={app} sessionID={input.sessionID} />,
@@ -68,8 +92,8 @@ export function setupApp(context: Context) {
         group: 'Auto mode',
         bind: state.store.keybind,
         palette: true,
-        slash: { name: 'auto-mode' },
-        run: () => open(state.currentSession()),
+        slash: { name: 'auto-mode', arguments: true },
+        run: (input?: string) => runText(typeof input === 'string' ? input : ''),
       },
     ],
     bindings: ['auto-mode.open'],

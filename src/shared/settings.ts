@@ -1,10 +1,19 @@
 import type { Options } from './options.ts';
 
-/** Remembered across projects and sessions; shown as footer buttons in the modal. */
+/** Remembered across projects and sessions; on/off and yolo are footer buttons in the modal, the rest are settings rows. */
 export interface GlobalSettings {
   enabled: boolean;
   yoloEdits: boolean;
+  /** Toast in the terminal and desktop app when auto mode asks you to decide or blocks a call. */
+  notifyToast: boolean;
+  /** Push notification to your phones for the same. */
+  notifyPush: boolean;
 }
+
+/** The settings rows that change a `GlobalSettings` value instead of a project's. */
+export const GLOBAL_KEYS = ['notifyToast', 'notifyPush'] as const;
+export type GlobalKey = (typeof GLOBAL_KEYS)[number];
+export const isGlobalKey = (key: unknown): key is GlobalKey => (GLOBAL_KEYS as readonly unknown[]).includes(key);
 
 /** Remembered per project; edited in the modal's settings view. */
 export interface ProjectSettings {
@@ -19,7 +28,12 @@ export interface ProjectSettings {
 }
 
 export function globalDefaults(options: Options): GlobalSettings {
-  return { enabled: options.enabled, yoloEdits: options.yoloEdits };
+  return {
+    enabled: options.enabled,
+    yoloEdits: options.yoloEdits,
+    notifyToast: options.notify.toast,
+    notifyPush: options.notify.push,
+  };
 }
 
 export function projectDefaults(options: Options): ProjectSettings {
@@ -39,9 +53,9 @@ export type SettingKey = keyof ProjectSettings;
 export type ActionKey = 'resetGuard' | 'openLogs';
 
 export interface SettingRow {
-  key: SettingKey | ActionKey;
+  key: SettingKey | GlobalKey | ActionKey;
   label: string;
-  icon: 'globe' | 'folder' | 'messages' | 'review' | 'model' | 'guard' | 'logs';
+  icon: 'globe' | 'folder' | 'messages' | 'review' | 'model' | 'guard' | 'logs' | 'bell';
   description: string;
 }
 
@@ -87,6 +101,20 @@ export const SETTING_ROWS: readonly SettingRow[] = [
     label: 'Review',
     icon: 'review',
     description: 'all: review everything OpenCode would allow too. prompts: only review what would ask you.',
+  },
+  {
+    key: 'notifyToast',
+    label: 'Toast notifications',
+    icon: 'bell',
+    description:
+      'Show a toast in the terminal and desktop app when auto mode asks you to decide (with the reason) or blocks a call (with a reminder that vigilance mode is on). Remembered for all projects.',
+  },
+  {
+    key: 'notifyPush',
+    label: 'Push notifications (work in progress)',
+    icon: 'bell',
+    description:
+      'Work in progress: send the same to your phones through OpenCode push. Needs a phone registered for push, which the iOS app does not do yet, so nothing arrives for now. Remembered for all projects.',
   },
   {
     key: 'resetGuard',

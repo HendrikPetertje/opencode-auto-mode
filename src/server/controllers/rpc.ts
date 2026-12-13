@@ -1,9 +1,17 @@
 import { AutoMode } from '../../rpc.ts';
 import { parseModel } from '../../shared/options.ts';
 import { OVERRIDES, type Override } from '../../shared/overrides.ts';
-import { adjust, SETTING_ROWS, type SettingKey, visibleRows } from '../../shared/settings.ts';
+import {
+  adjust,
+  type GlobalKey,
+  isGlobalKey,
+  SETTING_ROWS,
+  type SettingKey,
+  visibleRows,
+} from '../../shared/settings.ts';
 import type { Server } from '../context.ts';
-import { idleGuard } from '../guard.ts';
+import { resetGuard, updateGlobal } from '../services/actions.ts';
+import { runCommand } from '../services/commands.ts';
 import { setOverride } from '../services/overrides.ts';
 import { statePayload } from '../services/state-payload.ts';
 
@@ -12,22 +20,26 @@ export async function registerRpc(s: Server) {
   const { ctx, settings, records, host, notifier } = s;
 
   const setGlobal = async (input: any) => {
-    if (typeof input?.enabled === 'boolean') settings.global.enabled = input.enabled;
-    if (typeof input?.yoloEdits === 'boolean') settings.global.yoloEdits = input.yoloEdits;
-    await settings.saveGlobal();
-    records.emit('*');
+    await updateGlobal(s, {
+      enabled: input?.enabled,
+      yoloEdits: input?.yoloEdits,
+      notifyToast: input?.notifyToast,
+      notifyPush: input?.notifyPush,
+    });
     return statePayload(s, input ?? {});
   };
 
   const setSetting = async (input: any) => {
     if (input?.key === 'openLogs') return statePayload(s, input ?? {});
     if (input?.key === 'resetGuard') {
-      if (input?.sessionID) {
-        const { rootID } = await host.sessionInfo(input.sessionID);
-        await records.ensure(rootID);
-        records.setGuard(rootID, idleGuard());
-        records.emit(rootID);
-      }
+      if (input?.sessionID) await resetGuard(s, (await host.sessionInfo(input.sessionID)).rootID);
+      return statePayload(s, input ?? {});
+    }
+    if (isGlobalKey(input?.key)) {
+      // h/l set a value, space flips it.
+      const key = input.key as GlobalKey;
+      const value = input?.input === 'left' ? false : input?.input === 'right' ? true : !settings.global[key];
+      await updateGlobal(s, { [key]: value });
       return statePayload(s, input ?? {});
     }
     const info = input?.sessionID
@@ -55,11 +67,21 @@ export async function registerRpc(s: Server) {
     return statePayload(s, { sessionID: input?.sessionID ?? record?.sessionID });
   };
 
+  const command = async (input: any) => {
+    const result = await runCommand(s, {
+      sessionID: input?.sessionID,
+      directory: input?.directory,
+      text: String(input?.text ?? ''),
+    });
+    return { ...(await statePayload(s, input ?? {})), message: result.message, variant: result.variant };
+  };
+
   const registration = await ctx.rpc.register(AutoMode, {
     state: async (input: any) => statePayload(s, input ?? {}),
     setGlobal,
     setSetting,
     setOverride: override,
+    command,
   } as any);
   notifier.attach(registration as any);
   return registration;

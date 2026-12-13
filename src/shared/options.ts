@@ -30,6 +30,8 @@ export interface Options {
   memory: 'auto' | boolean;
   /** Tools where "allow" means "allow alike" (reviewer-checked) instead of the whole tool. */
   alikeTools: string[];
+  /** Defaults for the notification channels (changed in the settings view or with `/am notify`). */
+  notify: { toast: boolean; push: boolean };
 }
 
 function toggle(value: unknown): ScopeToggle {
@@ -52,6 +54,12 @@ const strings = (value: unknown) =>
   Array.isArray(value) && value.every((item) => typeof item === 'string') && value.length > 0
     ? (value as string[])
     : undefined;
+
+/** `{ "toast": true, "push": true }`; both channels are off unless asked for. */
+function notifyOptions(value: unknown): Options['notify'] {
+  const record = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+  return { toast: record.toast === true, push: record.push === true };
+}
 
 export function parseOptions(raw: Record<string, unknown> | undefined): Options {
   const options = raw ?? {};
@@ -82,6 +90,7 @@ export function parseOptions(raw: Record<string, unknown> | undefined): Options 
           .filter((tool): tool is string => typeof tool === 'string' && tool.trim() !== '')
           .map((tool) => tool.trim())
       : [...DEFAULT_ALIKE_TOOLS],
+    notify: notifyOptions(options.notify),
     policy: {
       trusted: strings(policy.trusted),
       blocks: strings(policy.blocks),

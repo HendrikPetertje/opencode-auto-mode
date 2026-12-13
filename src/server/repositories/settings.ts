@@ -7,7 +7,13 @@ import type { Store } from './store.ts';
 /** The global settings (enabled, file yolo) and the per-project settings (reviewer model, documents, scope). */
 export async function createSettings(store: Store, options: ResolvedOptions) {
   const state = processState();
-  const global: GlobalSettings = (state.global ??= await store.load('global', globalDefaults(options)));
+  const defaults = globalDefaults(options);
+  const global: GlobalSettings = (state.global ??= await store.load('global', defaults));
+  // After a hot reload the shared object can come from an older copy that predates newer settings.
+  for (const [key, value] of Object.entries(defaults)) {
+    const stored = global as unknown as Record<string, unknown>;
+    if (stored[key] === undefined) stored[key] = value;
+  }
   const projects = (state.projects ??= new Map<string, ProjectState>());
 
   const project = async (key: string): Promise<ProjectState> => {

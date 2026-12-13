@@ -21,6 +21,13 @@ export interface App {
   call: (method: string, sessionID: string | undefined, input: Record<string, unknown>) => Promise<void>;
   open: (sessionID: string | undefined, recordID?: string, view?: View) => void;
   pickModel: (sessionID: string | undefined) => Promise<void>;
+  command: (sessionID: string | undefined, text: string) => Promise<CommandAnswer | undefined>;
+}
+
+/** What `command` returns: a one-line answer for a toast (empty when there is nothing to say). */
+export interface CommandAnswer {
+  message: string;
+  variant: 'info' | 'success' | 'warning' | 'error';
 }
 
 /** The store, the RPC glue and the server's `changed` events. `dispose` stops the spinner and the subscription. */
@@ -57,15 +64,31 @@ export function createState(context: Context) {
     }
   };
 
-  let unsubscribe: (() => void) | undefined;
-  try {
-    unsubscribe = rpc().events.on('changed', () => {
-      const ids = new Set([...Object.keys(store.states), key(currentSession())]);
-      for (const id of ids) void refresh(id === 'home' ? undefined : id);
-    });
-  } catch (error) {
-    logError('tui events.on changed', error);
-  }
+  const unsubscribes: (() => void)[] = [];
+  /** Listens to one of the server's RPC events. The RPC wraps the payload (`{ type, data }`); the handler gets `data`. */
+  const on = (name: 'changed' | 'notice' | 'show', handler: (payload: any) => void) => {
+    try {
+      unsubscribes.push(rpc().events.on(name, (event: any) => handler(event?.data ?? event)));
+    } catch (error) {
+      logError(`tui events.on ${name}`, error);
+    }
+  };
+  on('changed', () => {
+    const ids = new Set([...Object.keys(store.states), key(currentSession())]);
+    for (const id of ids) void refresh(id === 'home' ? undefined : id);
+  });
+
+  /** Runs `/am ...` text on the server; keeps the fresh state it returns. */
+  const command = async (sessionID: string | undefined, text: string): Promise<CommandAnswer | undefined> => {
+    try {
+      const result = await rpc().command({ sessionID, directory: directory(), text });
+      keep(sessionID, result);
+      return { message: String(result?.message ?? ''), variant: result?.variant ?? 'info' };
+    } catch (error) {
+      logError('tui command', error);
+      return undefined;
+    }
+  };
   const spinner = setInterval(() => {
     const busy = Object.values(store.states).some((state) => state.records?.some((r) => r.status === 'reviewing'));
     if (busy) update((draft) => void (draft.frame = (draft.frame + 1) % 600));
@@ -74,7 +97,7 @@ export function createState(context: Context) {
 
   const dispose = () => {
     clearInterval(spinner);
-    unsubscribe?.();
+    for (const unsubscribe of unsubscribes) unsubscribe();
   };
-  return { context, store, update, currentSession, key, refresh, call, dispose };
+  return { context, store, update, currentSession, key, refresh, call, command, on, dispose };
 }

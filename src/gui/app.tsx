@@ -1,6 +1,8 @@
 import { Command, MenuItem, Panel, type PanelTab, Slot, TitlebarItem } from '@opencode/plugin/gui';
 import { createEffect, on as track } from 'solid-js';
+import { parseCommand } from '../shared/commands.ts';
 import { emptyCost, formatUsd } from '../shared/cost.ts';
+import type { Notice } from '../shared/notice.ts';
 import { Compact } from './components/Compact.tsx';
 import { Modal } from './components/Modal.tsx';
 import type { Ctx } from './declarations.ts';
@@ -44,6 +46,29 @@ export function setupApp(ctx: Ctx) {
   };
 
   const app: App = { ...state, open, pickModel };
+
+  const toast = (title: string, description: string, variant: Notice['variant']) =>
+    ctx.toast.show?.({
+      title,
+      description,
+      variant: variant === 'error' ? 'error' : variant === 'success' ? 'success' : 'default',
+    });
+
+  // Server messages: a toast (a reply to `/am` only where its session is on screen), and `/am show`.
+  state.on('notice', (notice: Notice) => {
+    if (notice.scope === 'session' && notice.sessionID !== ctx.sessions.current()?.id) return;
+    toast(notice.title, notice.message, notice.variant);
+  });
+  state.on('show', (event: { sessionID?: string }) => {
+    if (event?.sessionID && event.sessionID === ctx.sessions.current()?.id) open(ctx.sessions.current());
+  });
+
+  /** `/auto-mode ...`: nothing or `show` opens the modal, anything else is a command the server runs. */
+  const runText = async (text: string) => {
+    if (parseCommand(text).kind === 'show') return open(ctx.sessions.current());
+    const answer = await state.command(ctx.sessions.current(), text);
+    if (answer?.message) toast('Auto mode', answer.message, answer.variant);
+  };
   const costOf = (session: Session) => formatUsd(state.store.states[state.key(session)]?.cost ?? emptyCost());
 
   const tab: PanelTab = {
@@ -118,13 +143,16 @@ export function setupApp(ctx: Ctx) {
     };
   });
 
-  ctx.add(Command, () => ({
-    id: 'open',
-    title: 'Show auto mode decisions',
-    group: 'Auto mode',
-    slash: { name: 'auto-mode' },
-    run: () => open(ctx.sessions.current()),
-  }));
+  ctx.add(
+    Command,
+    (): Command => ({
+      id: 'open',
+      title: 'Show auto mode decisions',
+      group: 'Auto mode',
+      slash: { name: 'auto-mode', arguments: true },
+      run: (input?: string) => runText(input ?? ''),
+    }),
+  );
 
   // The TUI's `<leader>d` (the `keybind` option, `leader` for the leader chord; default ctrl+o).
   const offKeys = installLeader(ctx.options.leader as string | undefined, [

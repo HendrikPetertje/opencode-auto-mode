@@ -2,6 +2,7 @@ import type { CallRecord, RecordSource } from '../../shared/records.ts';
 import type { Server } from '../context.ts';
 import { onDeny } from '../guard.ts';
 import { DENY_SUFFIX } from '../prompts.ts';
+import { notifyAsk, notifyBlock } from './notify.ts';
 
 const MAX_CONSECUTIVE_DENIALS = 3;
 const MAX_TOTAL_DENIALS = 20;
@@ -28,11 +29,13 @@ export function deny(s: Server, event: any, record: CallRecord, source: RecordSo
     event.effect = 'ask';
     event.message = `auto-mode blocked ${counts.total} actions in this session, so you decide this one. Last reason: ${reason}`;
     s.records.settle(record, 'ask', 'backstop', event.message);
+    notifyAsk(s, record, event.message.replace(/^auto-mode:\s*/, ''));
     return;
   }
   event.effect = 'deny';
   event.message = `auto-mode: ${reason.replace(/[.\s]+$/, '')}. ${DENY_SUFFIX}`;
   s.records.settle(record, 'deny', source, reason);
+  notifyBlock(s, record, reason);
 }
 
 export function allow(s: Server, event: any, record: CallRecord, source: RecordSource, reason: string) {
@@ -47,4 +50,5 @@ export function escalate(s: Server, event: any, record: CallRecord, source: Reco
   event.message = `auto-mode: ${reason}`;
   noteApproval(s, record.rootID);
   s.records.settle(record, 'ask', source, reason);
+  notifyAsk(s, record, reason);
 }

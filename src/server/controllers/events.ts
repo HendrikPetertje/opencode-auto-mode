@@ -1,5 +1,6 @@
 import { logError } from '../../utils/log.ts';
 import type { Server } from '../context.ts';
+import { clearPushFor } from '../services/notify.ts';
 import { allowFromPrompt } from '../services/overrides.ts';
 
 /**
@@ -30,7 +31,7 @@ export function subscribeEvents(s: Server, signal: AbortSignal) {
         } else if (event.type === 'permission.replied') {
           const request = asked.get(event.data.requestID);
           asked.delete(event.data.requestID);
-          if (!request?.callID || event.data.reply !== 'always') continue;
+          if (!request?.callID) continue;
           const info = await host.sessionInfo(request.sessionID);
           await records.ensure(info.rootID);
           // One tool call can hold several rows (`<callID>:<action>:<time>`); take the latest for this action.
@@ -39,7 +40,10 @@ export function subscribeEvents(s: Server, signal: AbortSignal) {
             .find(
               (r) => r.action === request.action && (r.id === request.callID || r.id.startsWith(`${request.callID}:`)),
             );
-          if (record) await allowFromPrompt(s, record, request.sessionID);
+          if (!record) continue;
+          // Answered: a phone should stop showing the question.
+          clearPushFor(s, record);
+          if (event.data.reply === 'always') await allowFromPrompt(s, record, request.sessionID);
         }
       }
     } catch (error) {

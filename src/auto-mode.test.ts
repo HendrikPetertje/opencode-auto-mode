@@ -2,13 +2,23 @@ import { describe, expect, test } from 'bun:test';
 import { type Rule, userDecides } from './server/config-rules.ts';
 import { renderMemory } from './server/documents.ts';
 import { GUARD_REVIEWS, idleGuard, onDeny, onGuard, onReview } from './server/guard.ts';
+import { askNotice, blockNotice } from './server/notices.ts';
 import { alikePrompt, parseAlike, parseDecision, parseTriage } from './server/prompts.ts';
 import { classify } from './server/tiers.ts';
 import { buildTranscript, findToolCall, findToolCommand, latestUserText } from './server/transcript.ts';
+import { parseCommand } from './shared/commands.ts';
 import { addUsage, cachedShare, emptyCost, formatUsd } from './shared/cost.ts';
 import { parseModel, parseOptions } from './shared/options.ts';
 import { addAllow, cycle, DEFAULT_ALIKE_TOOLS, isAlikeTool, removeAllow } from './shared/overrides.ts';
-import { adjust, effectiveSettings, projectDefaults, SETTING_ROWS, visibleRows } from './shared/settings.ts';
+import {
+  adjust,
+  effectiveSettings,
+  globalDefaults,
+  isGlobalKey,
+  projectDefaults,
+  SETTING_ROWS,
+  visibleRows,
+} from './shared/settings.ts';
 import { parseJsonc } from './utils/jsonc.ts';
 import { keepLast } from './utils/log.ts';
 import { scanShell } from './utils/shell.ts';
@@ -487,5 +497,76 @@ describe('read-only agents', () => {
     expect(question).toContain('/Users/me/.opencode/plan/*');
     expect(question.indexOf('READ-ONLY AGENT')).toBeLessThan(question.indexOf('PENDING ACTION'));
     expect(questionPrompt(base, 'reason')).not.toContain('READ-ONLY AGENT');
+  });
+});
+
+describe('slash commands', () => {
+  test('nothing or show opens the UI', () => {
+    expect(parseCommand('')).toEqual({ kind: 'show' });
+    expect(parseCommand('  show ')).toEqual({ kind: 'show' });
+    expect(parseCommand('/am')).toEqual({ kind: 'show' });
+    expect(parseCommand('/auto-mode show')).toEqual({ kind: 'show' });
+  });
+
+  test('switches and the vigilance reset', () => {
+    expect(parseCommand('on')).toEqual({ kind: 'enabled', value: true });
+    expect(parseCommand('OFF')).toEqual({ kind: 'enabled', value: false });
+    expect(parseCommand('/am guard off')).toEqual({ kind: 'guard-off' });
+    expect(parseCommand('guard reset')).toEqual({ kind: 'guard-off' });
+    expect(parseCommand('yolo off')).toEqual({ kind: 'yolo', value: false });
+    expect(parseCommand('status')).toEqual({ kind: 'status' });
+  });
+
+  test('notification channels', () => {
+    expect(parseCommand('notify toast on')).toEqual({ kind: 'notify', channel: 'toast', value: true });
+    expect(parseCommand('notify push off')).toEqual({ kind: 'notify', channel: 'push', value: false });
+    expect(parseCommand('notify on')).toEqual({ kind: 'notify', channel: 'all', value: true });
+  });
+
+  test('anything else is help, with what was not understood', () => {
+    expect(parseCommand('help')).toEqual({ kind: 'help' });
+    expect(parseCommand('guard')).toMatchObject({ kind: 'help', problem: 'not understood: guard' });
+    expect(parseCommand('notify sms on')).toMatchObject({ kind: 'help' });
+    expect(parseCommand('yolo maybe')).toMatchObject({ kind: 'help' });
+  });
+});
+
+describe('notifications', () => {
+  test('both channels are off unless the options turn them on', () => {
+    expect(parseOptions({}).notify).toEqual({ toast: false, push: false });
+    expect(parseOptions({ notify: { push: true } }).notify).toEqual({ toast: false, push: true });
+    expect(parseOptions({ notify: { toast: 'yes' } }).notify).toEqual({ toast: false, push: false });
+  });
+
+  test('the options are the defaults of the global settings', () => {
+    const settings = globalDefaults(parseOptions({ notify: { push: true } }));
+    expect(settings).toMatchObject({ notifyToast: false, notifyPush: true });
+    expect(isGlobalKey('notifyPush')).toBe(true);
+    expect(isGlobalKey('model')).toBe(false);
+  });
+
+  test('both channels have a settings row', () => {
+    const keys = SETTING_ROWS.map((row) => row.key);
+    expect(keys).toContain('notifyToast');
+    expect(keys).toContain('notifyPush');
+  });
+
+  test('a question for you carries the reason and the command', () => {
+    const notice = askNotice({ action: 'shell', subject: 'git push --force' }, 'pushes to a shared branch.');
+    expect(notice.title).toBe('Auto mode needs you');
+    expect(notice.message).toBe('pushes to a shared branch. git push --force.');
+  });
+
+  test('a block says what, why, and that vigilance mode is on', () => {
+    const notice = blockNotice({ action: 'shell', subject: 'rm -rf build' }, 'deletes files outside the task');
+    expect(notice.title).toBe('Auto mode blocked a call');
+    expect(notice.message).toContain('deletes files outside the task. rm -rf build.');
+    expect(notice.message).toContain(`next ${GUARD_REVIEWS} reviewed calls`);
+    expect(notice.message).toContain('/am guard off');
+  });
+
+  test('no vigilance reminder when the session is not on guard', () => {
+    expect(askNotice({ action: 'shell', subject: 'make' }, 'unclear', 0).message).not.toContain('Vigilance');
+    expect(askNotice({ action: 'shell', subject: 'make' }, 'unclear', 7).message).toContain('next 7 reviewed calls');
   });
 });

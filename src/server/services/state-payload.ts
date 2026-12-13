@@ -25,6 +25,8 @@ export async function statePayload(s: Server, input: { sessionID?: string; direc
   return {
     enabled: settings.global.enabled,
     yoloEdits: settings.global.yoloEdits,
+    notifyToast: settings.global.notifyToast === true,
+    notifyPush: settings.global.notifyPush === true,
     /** The session's agent can't edit files (plan mode): yolo is inactive. */
     readOnly,
     settings: proj.settings,

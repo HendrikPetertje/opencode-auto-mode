@@ -7,6 +7,7 @@
  */
 import { Plugin } from '@opencode/plugin';
 import { createServer } from './src/server/context.ts';
+import { registerCommands } from './src/server/controllers/commands.ts';
 import { subscribeEvents } from './src/server/controllers/events.ts';
 import { registerPermissionHook } from './src/server/controllers/permission-hook.ts';
 import { registerRpc } from './src/server/controllers/rpc.ts';
@@ -17,6 +18,7 @@ export default Plugin.define({
   async setup(ctx) {
     const server = await createServer(ctx);
     const rpc = await registerRpc(server);
+    const commands = await registerCommands(server);
     const reviewHooks = await server.reviewer.register();
     const toolHooks = await registerToolHooks(server);
     const permission = await registerPermissionHook(server);
@@ -31,6 +33,7 @@ export default Plugin.define({
         ...toolHooks.map((hook) => hook.dispose()),
         ...reviewHooks.map((hook) => hook.dispose()),
         rpc.dispose(),
+        commands.dispose(),
       ]);
     };
   },

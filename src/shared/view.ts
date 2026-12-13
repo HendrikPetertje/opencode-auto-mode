@@ -2,7 +2,7 @@ import { type CostTotal, cachedShare, emptyCost, formatUsd } from './cost.ts';
 import type { Override } from './overrides.ts';
 import { isAlikeTool } from './overrides.ts';
 import type { Payload } from './payload.ts';
-import type { SettingRow } from './settings.ts';
+import { isGlobalKey, type SettingRow } from './settings.ts';
 
 export function costDetail(cost: CostTotal | undefined): string {
   const total = cost ?? emptyCost();
@@ -45,8 +45,10 @@ export const isStepRow = (setting: SettingRow) =>
   setting.key !== 'model' && setting.key !== 'resetGuard' && setting.key !== 'openLogs';
 
 /** The stored value behind a settings row; actions have none. */
-export const settingValue = (state: Payload, setting: SettingRow): unknown =>
-  setting.key === 'resetGuard' || setting.key === 'openLogs' ? undefined : (state.settings as any)[setting.key];
+export const settingValue = (state: Payload, setting: SettingRow): unknown => {
+  if (setting.key === 'resetGuard' || setting.key === 'openLogs') return undefined;
+  return isGlobalKey(setting.key) ? state[setting.key] : (state.settings as any)[setting.key];
+};
 
 export function settingText(state: Payload, setting: SettingRow, logsLabel: string): string {
   if (setting.key === 'resetGuard') return state.guard > 0 ? `on guard · ${state.guard} reviews left` : 'off';

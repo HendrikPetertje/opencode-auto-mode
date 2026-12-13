@@ -202,6 +202,7 @@ and the total gets a `+`.
 - **Why you're asked**: when auto mode hands a call back to you, a gold block
   above the prompt shows its reason while the permission prompt is open.
 - **`<leader>d`** or `/auto-mode` opens the modal.
+- **`/am`** (and `/auto-mode` with options) runs commands, see [Commands](#commands).
 
 In the modal:
 
@@ -231,9 +232,46 @@ In settings, move with `j` / `k`; `space`, `enter` or a click toggles a setting,
 | Global memory / Project memory       | send them to the reviewer (only shown with the memory plugin)    |
 | Recent messages                      | how many of your messages the reviewer sees (`h` / `l`)          |
 | Review                               | `all`, or `prompts` to only review what would otherwise ask you  |
+| Toast notifications                  | a toast when auto mode asks you or blocks a call (all projects)  |
+| Push notifications                   | the same as a push notification to your phones (all projects)    |
 | Reset vigilance mode                 | shows the guarded reviews left; `space` ends it for this session |
 
-Settings are remembered per project; on/off and yolo are remembered everywhere.
+Settings are remembered per project; on/off, yolo and the notification settings are remembered everywhere.
+
+## Commands
+
+`/am` runs on the server, so it works in the terminal, the desktop app, the browser and the phone app. `/auto-mode`
+takes the same options in the terminal and the desktop app.
+
+| Command                       | Does                                                                       |
+| ----------------------------- | -------------------------------------------------------------------------- |
+| `/am` or `/am show`           | opens auto mode (terminal and desktop app only; nothing happens elsewhere) |
+| `/am status`                  | one line: on/off, yolo, vigilance, notifications, reviewer                 |
+| `/am on` / `/am off`          | auto mode on or off                                                        |
+| `/am guard off`               | ends vigilance mode for this session                                       |
+| `/am yolo on` / `off`         | file yolo                                                                  |
+| `/am notify toast on` / `off` | toast notifications                                                        |
+| `/am notify push on` / `off`  | push notifications                                                         |
+| `/am notify on` / `off`       | both channels                                                              |
+
+The answer shows as a toast in the terminal and desktop app, where that session is on screen. The browser and the
+phone get no reply, because a plugin cannot show anything there yet.
+
+## Notifications
+
+Two channels, each off by default and turned on separately (the settings view, `/am notify`, or the `notify` option):
+
+- **Toast**: in the terminal and desktop app.
+- **Push**: to your phones, through OpenCode's push (the phone must be paired; with no phone nothing is sent).
+
+With a channel on you get:
+
+- **When auto mode hands a call to you**: the reason and the call. Push marks it as needing attention, so phones set to
+  "attention only" get it too, and takes it off the phone once you answer.
+- **When auto mode blocks a call**: what was blocked and why, plus a reminder that vigilance mode is on (the next 10
+  reviewed calls get a closer look; `/am guard off` ends it).
+
+The reason can contain parts of the command, so it goes through your channels as is.
 
 ## Desktop app
 
@@ -285,6 +323,7 @@ The server and terminal parts run from the TypeScript source; only the desktop p
 | `review`          | `"all"`                                                    | `"prompts"` to only review what would otherwise ask you                                                                                                                                                                     |
 | `log`             | `true`                                                     | write decisions to `~/.local/state/opencode-auto-mode/decisions.jsonl` (latest 1000 kept; **Open log folder** in settings opens it)                                                                                         |
 | `keybind`         | `"<leader>d"`                                              | opens the modal                                                                                                                                                                                                             |
+| `notify`          | `{ "toast": false, "push": false }`                        | which notification channels start on; the settings view and `/am notify` change them for good                                                                                                                               |
 | `alikeTools`      | `["shell", "execute", "webfetch", "read", "grep", "glob"]` | tools where "allow" means **allow alike** (reviewer-checked) instead of the whole tool. Wildcards work (`"github_*"`); `[]` makes every allow a whole-tool allow                                                            |
 | `policy`          | built in                                                   | `{ "trusted": [], "blocks": [], "exceptions": [] }` replaces the reviewer's rules                                                                                                                                           |
 

@@ -16,6 +16,7 @@ export const ICON = {
   guard: '\uF071',
   logs: '\uF07C',
   filter: '\uF0B0',
+  bell: '\uF0F3',
 };
 export const SPINNER = ['◜', '◠', '◝', '◞', '◡', '◟'];
 

@@ -7,6 +7,8 @@ import type { ProjectSettings, SettingRow } from './settings.ts';
 export interface Payload {
   enabled: boolean;
   yoloEdits: boolean;
+  notifyToast: boolean;
+  notifyPush: boolean;
   /** The session's agent can't edit files (plan mode): yolo is inactive. */
   readOnly?: boolean;
   settings: ProjectSettings;
