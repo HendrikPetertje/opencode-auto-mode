@@ -22,12 +22,17 @@ import { glyph, LOG_PATH, MUTED, overrideTone, TONE } from './theme.ts';
 
 export const PANEL_ID = 'decisions';
 
+/** Seconds away from the top before the back-to-top button shows. */
+const TOP_BUTTON_DELAY = 1;
+
 /** What each session's tab shows: the decisions (one call expanded) or the settings. */
 interface Screen {
   mode: Mode;
   expanded?: string;
   /** The list is scrolled to its first row (or almost). */
   atTop: boolean;
+  /** When it left the top; the back-to-top button waits a second, so a new review pushing the list doesn't flash it. */
+  awaySince?: number;
   /** The row the list is told to scroll to; it only acts on a change, so it is cleared again after a moment. */
   scrollTo?: number;
   /** The newest decision seen, to notice a new one. */
@@ -73,8 +78,11 @@ export function createPanel(app: App) {
     const atTop = y < 8;
     if (atTop === s.atTop) return;
     s.atTop = atTop;
+    s.awaySince = atTop ? undefined : Date.now();
+    if (!atTop) task.delay(TOP_BUTTON_DELAY + 0.05, () => !s.atTop && app.redraw());
     app.redraw();
   };
+  const showTop = (s: Screen) => !s.atTop && Date.now() - (s.awaySince ?? Date.now()) >= TOP_BUTTON_DELAY * 1000;
   const toggleExpanded = (session: SessionRef, id: string) => {
     const s = screen(session);
     s.expanded = s.expanded === id ? undefined : id;
@@ -257,7 +265,7 @@ export function createPanel(app: App) {
       ui.col({ grow: 1, minH: 0, px: 8, py: 8 }, [
         ui.frame({ direction: 'col', grow: 1, minH: 0, border: 'border-weak', radius: 6, clip: true }, [
           table,
-          ...(s.atTop || rows.length === 0
+          ...(!showTop(s) || rows.length === 0
             ? []
             : [
                 ui.button({
@@ -425,7 +433,7 @@ export function createPanel(app: App) {
     app.ensure(session);
     return view.Memo(
       'panel',
-      `${app.version()}:${screen(session).mode}:${screen(session).expanded}:${filter}:${screen(session).atTop}:${screen(session).scrollTo}`,
+      `${app.version()}:${screen(session).mode}:${screen(session).expanded}:${filter}:${showTop(screen(session))}:${screen(session).scrollTo}`,
       () => {
         const mode = screen(session).mode;
         return ui.col({ w: 'full', h: 'full', minH: 0 }, [
