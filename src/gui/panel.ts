@@ -26,6 +26,12 @@ export const PANEL_ID = 'decisions';
 interface Screen {
   mode: Mode;
   expanded?: string;
+  /** The list is scrolled to its first row (or almost). */
+  atTop: boolean;
+  /** The row the list is told to scroll to; it only acts on a change, so it is cleared again after a moment. */
+  scrollTo?: number;
+  /** The newest decision seen, to notice a new one. */
+  newest?: string;
 }
 
 /** The settings texts were written for the terminal's keys ("space: ...", "h/l to change"); a click does it here. */
@@ -39,7 +45,7 @@ const plain = (description: string) =>
 export function createPanel(app: App) {
   const screens: Record<string, Screen> = {};
   let filter: RecordFilter = 'limited';
-  const screen = (session: SessionRef) => (screens[session?.id ?? 'home'] ??= { mode: 'decisions' });
+  const screen = (session: SessionRef) => (screens[session?.id ?? 'home'] ??= { mode: 'decisions', atTop: true });
 
   const open = (session: SessionRef, recordID?: string, mode: Mode = 'decisions') => {
     const s = screen(session);
@@ -51,6 +57,22 @@ export function createPanel(app: App) {
   };
   const setMode = (session: SessionRef, mode: Mode) => {
     screen(session).mode = mode;
+    app.redraw();
+  };
+  const scrollToTop = (session: SessionRef) => {
+    const s = screen(session);
+    s.scrollTo = 0;
+    app.redraw();
+    task.delay(0.3, () => {
+      s.scrollTo = undefined;
+      app.redraw();
+    });
+  };
+  const onScroll = (session: SessionRef, y: number) => {
+    const s = screen(session);
+    const atTop = y < 8;
+    if (atTop === s.atTop) return;
+    s.atTop = atTop;
     app.redraw();
   };
   const toggleExpanded = (session: SessionRef, id: string) => {
@@ -202,6 +224,13 @@ export function createPanel(app: App) {
         : filter === 'decided'
           ? 'Nothing approved or rejected this session.'
           : 'Nothing to show.';
+    const s = screen(session);
+    const newest = rows[0]?.id;
+    if (newest !== s.newest) {
+      const fresh = s.newest !== undefined && s.atTop;
+      s.newest = newest;
+      if (fresh) task.defer(() => scrollToTop(session));
+    }
     const table =
       rows.length === 0
         ? ui.col({ px: 8, py: 8 }, [ui.text(empty, { color: MUTED })])
@@ -211,6 +240,8 @@ export function createPanel(app: App) {
             count: rows.length,
             estimatedRowHeight: 32,
             version: `${app.version()}:${expandedId}:${filter}`,
+            scrollToIndex: s.scrollTo,
+            onScroll: (event) => onScroll(session, event.y ?? 0),
             rowKey: (i) => rows[i].id,
             renderRow: (i) =>
               decisionRow(session, rows[i], i, on, rows[i].id === expandedId, alike, (id) => {
@@ -224,7 +255,23 @@ export function createPanel(app: App) {
     return ui.col({ grow: 1, minH: 0 }, [
       header('Reviews', session),
       ui.col({ grow: 1, minH: 0, px: 8, py: 8 }, [
-        ui.frame({ direction: 'col', grow: 1, minH: 0, border: 'border-weak', radius: 6, clip: true }, [table]),
+        ui.frame({ direction: 'col', grow: 1, minH: 0, border: 'border-weak', radius: 6, clip: true }, [
+          table,
+          ...(s.atTop || rows.length === 0
+            ? []
+            : [
+                ui.button({
+                  key: 'am-top',
+                  pin: { top: 8, right: 16 },
+                  icon: 'arrow-up',
+                  text: 'Back to top',
+                  size: 'small',
+                  variant: 'contrast',
+                  help: 'Back to the newest',
+                  onPress: () => scrollToTop(session),
+                }),
+              ]),
+        ]),
       ]),
     ]);
   };
@@ -376,13 +423,17 @@ export function createPanel(app: App) {
   const render = (view: View, props: PanelProps) => {
     const session: SessionRef = { id: props.sessionId, directory: props.directory };
     app.ensure(session);
-    return view.Memo('panel', `${app.version()}:${screen(session).mode}:${screen(session).expanded}:${filter}`, () => {
-      const mode = screen(session).mode;
-      return ui.col({ w: 'full', h: 'full', minH: 0 }, [
-        mode === 'settings' ? settings(session) : decisions(session),
-        footer(session, mode),
-      ]);
-    });
+    return view.Memo(
+      'panel',
+      `${app.version()}:${screen(session).mode}:${screen(session).expanded}:${filter}:${screen(session).atTop}:${screen(session).scrollTo}`,
+      () => {
+        const mode = screen(session).mode;
+        return ui.col({ w: 'full', h: 'full', minH: 0 }, [
+          mode === 'settings' ? settings(session) : decisions(session),
+          footer(session, mode),
+        ]);
+      },
+    );
   };
 
   return { open, render };
