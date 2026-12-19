@@ -5,9 +5,9 @@ the patterns they follow, and the traps. User-facing docs are in `README.md`.
 
 ## What it is
 
-An OpenCode **V2** plugin (`@opencode/plugin` 2.5.x) with three halves loaded from
+An OpenCode **V2** plugin (`@opencode/plugin` 2.6.x) with three halves loaded from
 one package (`package.json` `exports`: `.` -> `index.ts`, `./tui` -> `tui.tsx`,
-`./gui-experimental` -> `dist/gui-experimental.cjs`, built from `gui.tsx`):
+`./gui-experimental` -> `gui/plugin.toml`, whose `gui/init.js` is bundled from `src/gui/entry.ts`):
 
 - **Server half** (`index.ts` + `src/server`): hooks `permission.evaluate` and decides
   allow / deny / ask for each permission check, using fast rules first and a
@@ -15,10 +15,10 @@ one package (`package.json` `exports`: `.` -> `index.ts`, `./tui` -> `tui.tsx`,
 - **TUI half** (`tui.tsx` + `src/tui`): sidebar list, footer icon, modal. It has **no
   access to server options or state** and talks to the server only through
   the RPC in `src/rpc.ts`.
-- **GUI half** (`gui.tsx` + `src/gui`, OpenCode Desktop): same features as the TUI half, in
-  Solid + DOM. See "Desktop GUI half" below.
+- **GUI half** (`gui/plugin.toml` + `src/gui`, OpenCode Desktop): same features as the TUI half, drawn with the desktop's
+  own `ui.*` nodes (no DOM, no Solid). See "Desktop GUI half" below.
 
-The server and TUI halves are loaded as TypeScript source. Only the GUI half needs a build.
+The server and TUI halves are loaded as TypeScript source. Only the GUI half needs a build (`bun run build` -> `gui/init.js`).
 
 Registered in `~/.config/opencode/opencode.jsonc` as
 `{ "package": "./configured-plugins/auto-mode", "options": { "model": "provider/model", ... } }`.
@@ -29,30 +29,30 @@ model-less copy next to the configured one.
 ## Local development
 
 `bun install` once (dev copies of the host-provided packages `@opencode/plugin`, `@opencode/theme`, `@opentui/*` and
-`solid-js` are installed for type checks and the build; at runtime the host provides them, so they are
+`solid-js` are installed for type checks (the GUI half no longer uses Solid, the TUI half still does); at runtime the host provides them, so they are
 `peerDependencies`). Then:
 
 | Command                             | What it does                                                                                                                                                                                                                                               |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `bun test`                          | unit tests (`src/auto-mode.test.ts`)                                                                                                                                                                                                                       |
-| `bun run typecheck`                 | `tsc` twice: `tsconfig.json` (server, shared, utils, TUI; OpenTUI's JSX) and `tsconfig.gui.json` (GUI; Solid DOM JSX)                                                                                                                                      |
+| `bun run typecheck`                 | `tsc` twice: `tsconfig.json` (server, shared, utils, TUI; OpenTUI's JSX) and `tsconfig.gui.json` (GUI; extends the SDK's `gui-experimental/tsconfig.json`, which makes the `ui` / `WindowContext` types global)                                            |
 | `bun run check` / `lint` / `format` | Biome (`biome.json`: spaces, single quotes). `noExplicitAny` and `noNonNullAssertion` are **errors**: type unknowns with `unknown` and the helpers in `src/shared/values.ts`; a `!` needs a `biome-ignore` that says why it can't be null. `format` writes |
-| `bun run build`                     | `vite build` -> `dist/gui-experimental.cjs` (gitignored; rebuild after a clone and after any GUI change)                                                                                                                                                   |
+| `bun run build`                     | `scripts/build-gui.ts`: `Bun.build` bundles `src/gui/entry.ts` into `gui/init.js` (CommonJS, `@opencode/*` external; gitignored, rebuild after a clone and after any GUI or `src/shared` change)                                                           |
 | `bun run verify`                    | typecheck + check + test + build; run before committing                                                                                                                                                                                                    |
 
-Two JSX runtimes live in one package, so a file belongs to exactly one half: `src/tui` imports `@opentui/*`,
-`src/gui` imports `solid-js` DOM and `@opencode/plugin/gui`. `src/shared` and `src/utils` must not import either
-(and `src/shared` must not import Node APIs: the browser build will use it).
+A file belongs to exactly one half: `src/tui` imports `@opentui/*` and Solid, `src/gui` imports only `@opencode/plugin`
+and `@opencode/ui` (the host hands both to the bundle; `scripts/check-deps.ts` allows `@opencode/ui` for that reason).
+`src/shared` and `src/utils` must not import either (and `src/shared` must not import Node APIs: the GUI bundle uses it).
 
 ## File map
 
-Entries stay in the package root because `package.json` `exports` and `vite.config.ts` point at them.
+Entries stay in the package root because `package.json` `exports` points at them (the GUI entry is `gui/plugin.toml`, with its source entry in `src/gui/entry.ts`).
 
 | Path                       | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `index.ts`                 | Server entry. Builds the `Server` context, registers the controllers, returns the combined dispose. No logic.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `tui.tsx`                  | TUI entry: `Plugin.define({ id, setup: setupApp })`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `gui.tsx`                  | GUI entry: `Plugin.define({ ...declarations, setup: setupApp })`. `vite.config.ts` bundles it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `gui/`                     | The desktop plugin folder: `plugin.toml` (manifest), `icons/shield.svg`, `tsconfig.json`, and the built `init.js` (gitignored). The app reads only this folder.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `src/rpc.ts`               | `Rpc.define` with methods `state`, `setGlobal`, `setSetting`, `setOverride`, `command` (runs `/am` text, returns the state plus `message` and `variant`) and events `changed`, `notice` (a toast for the TUI and desktop, see `src/shared/notice.ts`) and `show` (`/am show`). Loose `{type:"object"}` schemas. The only thing the halves share besides `src/shared`.                                                                                                                                                                                                                                                                                                 |
 | `src/shared/`              | Used by the server and the UIs; pure, no Node APIs, no UI framework. `records.ts` (`CallRecord`, status/source enums, `shorten`), `overrides.ts` (modes, `exactKey`, `addAllow`/`removeAllow`, `isAlikeTool`), `settings.ts` (`GlobalSettings`, `ProjectSettings`, `SETTING_ROWS`, `adjust`, `effectiveSettings`), `options.ts` (plugin options, `parseModel`), `cost.ts`, `payload.ts` (the `state` RPC payload as the UIs see it), `commands.ts` (the `/am` parser and usage), `notice.ts` (the `notice` event's type), `view.ts` (view-model helpers both UIs use: `costDetail`, `visibleRecords`, `allowedOrigins`, `overrideLabel`, `allowHint`, `settingText`). |
 | `src/utils/`               | Generic helpers: `paths.ts` (`configDir`, `stateDir`, `expandHome`), `log.ts`, `jsonc.ts`, `wildcard.ts`, `shell.ts` (quote-aware splitter, flags `dynamic` / `writes`), `timeout.ts`, `describe.ts`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -61,7 +61,7 @@ Entries stay in the package root because `package.json` `exports` and `vite.conf
 | `src/server/services/`     | Decisions: `evaluate.ts` (the pipeline), `review.ts` (triage / reasoning / alike questions), `verdict.ts` (`allow` / `deny` / `escalate`, backstop), `overrides.ts` (user overrides and "always allow"), `state-payload.ts`, `actions.ts` (`updateGlobal`, `resetGuard`), `commands.ts` (`runCommand`), `notify.ts` (toast and push).                                                                                                                                                                                                                                                                                                                                 |
 | `src/server/controllers/`  | Entry points: `rpc.ts`, `tool-hooks.ts`, `permission-hook.ts`, `events.ts`, `commands.ts` (the server `/am` command). Parse input, call a service, return.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `src/tui/`                 | `app.tsx` (registers slots and the keybind, owns `open` and `pickModel`), `state.ts` (store, RPC glue, `changed` events, spinner), `theme.ts` (icons, palette, `statusGlyph`), `logs.ts`, `components/` (`Modal`, `DecisionsView`, `SettingsView`, `ModelMatch`, `Sidebar`, `FooterIcon`, `AskReason`).                                                                                                                                                                                                                                                                                                                                                               |
-| `src/gui/`                 | `app.tsx` (registrations), `state.ts`, `theme.ts`, `declarations.ts` (icons, and the `Ctx` type), `leader.ts` (leader-key shortcuts on the document), `icons/shield.svg`, `components/` (`Modal`, `DecisionsView`, `SettingsView`, `Compact`, `RecordMenu`).                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `src/gui/`                 | `entry.ts` (`plugin.defineWindow(setupApp)`, bundled to `gui/init.js`), `app.ts` (registrations, model picker, `/auto-mode`), `state.ts` (per-session payloads, RPC glue, `changed` events), `panel.ts` (the whole UI: decisions, settings, footer and its menus), `record-menu.ts` (right-click menu), `theme.ts` (glyphs and semantic color tokens).                                                                                                                                                                                                                                                                                                                |
 | `src/auto-mode.test.ts`    | `bun test` for every pure module. No OpenCode imports.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 Dependency direction: entries -> `app.tsx` / controllers -> components / services -> repositories -> pure modules.
@@ -171,7 +171,7 @@ all copies in the process. Create any new mutable state there too, and mutate
 - **Toast** = RPC event `notice` (`Notice`); the TUI and desktop app turn it into a toast. `scope: "any"` shows anywhere,
   `scope: "session"` (replies to a command) only where `sessionID` is on screen. Nothing reaches the browser or phone: a
   plugin has no way to show a toast there. **RPC events arrive wrapped** (`{ type, data, ... }`): the handler must read the
-  payload from `data`. `state.on` in `src/tui/state.ts` and `src/gui/state.ts` unwraps it; read fields off the wrapper and
+  payload from `data`. `state.on` in `src/tui/state.ts` and `src/gui/state.ts` (`eventPayload`) unwraps it; read fields off the wrapper and
   every toast comes out empty (this happened once). The server-side event can be watched with `opencode api get /api/event`
   (type `rpc.auto-mode.notice`).
 - **Push** = `ctx.experimental.push.send` (experimental SDK): id `auto-mode:<record id>`, the root session, `attention` true
@@ -183,8 +183,8 @@ all copies in the process. Create any new mutable state there too, and mutate
   our side.
 - **Commands**: `parseCommand` (`src/shared/commands.ts`) is the one grammar. The server registers `/am`
   (`controllers/commands.ts`, `ctx.command.transform`), so it works in every client; its answer is a `notice`. The TUI and
-  desktop `/auto-mode` (`slash.arguments`) parse the same text and call the RPC `command`; empty or `show` opens the modal
-  locally. `/am show` from the server only emits `show`, which the TUI and desktop open the modal on when that session is on
+  desktop `/auto-mode` (`slash.arguments`) parse the same text and call the RPC `command`; empty or `show` opens the modal (desktop: the
+  side tab) locally. `/am show` from the server only emits `show`, which the TUI (modal) and desktop (side tab) open on when that session is on
   screen. Do not also register a client `/am`: two commands with one name may show twice. The mobile app does not run
   `/am` as a command (it sends the text to the agent), and the browser shows no reply.
 - **Settings rows** `notifyToast` / `notifyPush` are global: `setSetting` handles them before project settings
@@ -249,65 +249,114 @@ through `visibleRows`, so without the plugin the memory rows are hidden and
 - The TUI logs RPC failures to `plugin.log` (`tui …`), except `rpc.unavailable`
   while the server is still starting.
 
-## Desktop GUI half (`gui.tsx`, `src/gui`)
+## Desktop GUI half (`gui/`, `src/gui`)
 
-Experimental API (`./gui-experimental`, docs: https://opencode.ai/docs/build/plugins/gui).
-It runs `setup` in every desktop window and talks to the server only through
-`ctx.client.rpc(AutoMode)`, exactly like the TUI: `state` for everything,
-`setGlobal` / `setSetting` / `setOverride` for changes, `changed` event to
-re-fetch. The server half is unchanged and shared by TUI and desktop.
+OpenCode Desktop moved from Electron to a Rust app (contract `1.22`, docs: https://opencode.ai/docs/build/plugins/gui,
+full reference: `crates/opencode-plugin-spec/docs/api.md` in the opencode repo). It **no longer loads the old Electron
+`.cjs` bundles** built with `@opencode/plugin/gui` (that export is gone from `@opencode/plugin` 2.6; the server ignores
+them with a warning). This half was rewritten for it. The API is experimental: expect changes between releases.
 
-**Build** (needs one prebuilt CommonJS file; `dist/` is gitignored, so rebuild after a clone):
-`bun run build` runs `vite build`; `vite.config.ts` uses the `gui()` preset from `@opencode/plugin/gui/vite`
-(`entry: "gui.tsx"`). Each rebuild reloads the GUI in every window by itself. `bun run typecheck` checks the GUI with
-`tsconfig.gui.json` (Solid DOM JSX, `vite/client` for `?raw` imports). `src/gui/declarations.ts` declares the icons apart
-from the setup so `Ctx` (`ctx.icons.shield` and the rest) is typed in every file of `src/gui`.
+**What a desktop plugin is.** A folder with `plugin.toml` (id, contract, entry, capabilities) and JS/TS source. The app
+loads it directly, reading only `plugin.toml`, `*.js|ts|json|css|wgsl` and `icons/**/*.svg` up to three folders deep, so
+it cannot import from `src/`: `bun run build` bundles `src/gui/entry.ts` and `src/shared` into one CommonJS
+`gui/init.js`. `package.json` `exports["./gui-experimental"]` must point at `./gui/plugin.toml`. `gui/init.js` is a
+plain CommonJS file even though the package is `"type": "module"` (the host evaluates it itself); in Node it would not
+load, so a smoke test must copy it to `.cjs`.
 
-**Loading gotchas**
+**Programming model.**
 
-- Desktop reads plugins only from the global `opencode.jsonc` (already registered) and
-  from its own background service (the one the CLI shares).
-- The service decides `features.gui` when it loads the package. After first adding the
-  `./gui-experimental` export, `/api/plugin` kept showing `{server, tui}` and
-  `/api/plugin/gui?id=auto-mode` returned 404 until a **full restart** of the service/app.
-  Check with `opencode api get /api/plugin | jq` (look for `features.gui`).
-- Desktop logs: `~/Library/Application Support/ai.opencode.desktop/logs/<timestamp>/`.
+- `entry.ts` ends in `module.exports = plugin.defineWindow(setupApp)`; the bundle keeps that assignment. `setup` runs once
+  per window. There is no app half (nothing needs one).
+- No DOM, no Solid. UI is `ui.*` nodes (`ui.col`, `ui.row`, `ui.frame`, `ui.text`, `ui.button`, `ui.virtualList`, ...) built
+  inside render callbacks, which are **synchronous** and read cached values. Wrap them in
+  `view.Memo(key, version, build)`; the version string must contain everything the subtree reads. Local variables are
+  invisible to the host: after changing something a render reads, `.Fire()` a signal from `ctx.CreateSignal()`
+  (`app.redraw()`) and put its `.Version()` (`app.version()`) in the memo key. `panel.ts` keeps its own selection in
+  closure variables and calls `app.redraw()` after each change.
+- Colors are semantic tokens (`status-success`, `text-weak`, ...), so the theme applies; `theme.ts` maps statuses to them.
+- Services come from `ctx.GetService(...)`: `Server` (RPC and events), `Sessions`, `Layout`, `Dialog`, `Menu`, `Toast`,
+  `Models`, `System`. `Dialog.SelectAsync`, `Menu.OpenAsync` and the other `...Async` methods return promises; call them
+  from handlers, never from a render.
+- Everything an `Add*` call returns is withdrawn by the host when the half stops or reloads; connections to signals too.
 
-**Where it shows up** (the desktop has no sidebar or footer slots; its layout is a session
-header, a big tabbed side region and the composer):
+**Talking to the server half.** `Server.RpcAsync("auto-mode", method, input)` (`POST /api/rpc/auto-mode/<method>`) needs
+`capabilities = ["server-rpc"]` in `plugin.toml`; without it the call fails. The reply is a `ServerResponse`
+(`ok`, `json`, `error`); `payloadIn` in `state.ts` accepts the payload bare or under `output` / `data` / `result`. Events
+come through `Server.OnEvent("rpc.auto-mode.<name>")` (the server prefixes RPC events with `rpc.<id>.`); `eventPayload`
+unwraps their `data`. **Confirmed against the running Rust desktop app** (the tab updates live, toggles and menus work). The server half is unchanged and shared with
+the TUI. A GUI loads only if the server half of the same plugin loaded.
 
-| Place                                 | API                                                     | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Header button next to context/details | `Slot` `session.header` (`order: -10`)                  | `IconButton` with shield, spinner while reviewing, tooltip with cost; opens the Auto mode side tab (`ctx.layout.open`), not the modal                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Side-region tab "Auto mode"           | `Panel` (`region: "side"`) + `MenuItem` `session.panel` | `Compact`: no header; a full scrolling list of decisions (clicking a row opens the modal on it; the title is green for an `allow` override and red for `deny`, like the modal's list), no row limit. Sticky footer: left `[shield, no click] [✎ "File yolo" while yolo is on] [price]` (shield = spinner while a record is `reviewing`, "ask" colour while on guard, dimmed when off, tooltip with the state), right `[open details] [settings] [ON/OFF]`. Below 380px of footer width a container query (`.am-label`) hides the button texts and leaves the icons (tooltips keep the names). Opened from the header button, or the side region's **+** menu. Right-click on a row opens `RecordMenu`: the reason and `action · status · source`, then "From now on" with deny / check / allow (current one checked; same labels as the modal). The SDK's `ui.Menu` only opens from a trigger button and has no checked state, so this is a small own popup (`Portal` to `document.body`, `position: fixed`, clamped to the window, closes on outside click / Esc / scroll / resize / blur, arrow keys move between the choices). Theme variables come from the app's CSS (`--surface-raised-stronger-non-alpha`, `--shadow-lg-border-base`, ...) with fallbacks. It follows the record by id, so `changed` events don't remount it |
-| Start screen (no session)             | `TitlebarItem`                                          | Only returned when `ctx.sessions.current()` is undefined                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| Command                               | `Command` `open`, slash `/auto-mode`                    |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+**Where it shows up.** Everything lives in the side-region tab; there is no dialog any more (the old modal was folded
+into the tab):
 
-There is deliberately **no** composer pill and no `window.bottom` strip (the app has no
-bottom bar; the pill was removed at the user's request).
+| Place                       | API                                                    | Notes                                                                                                                                                                                                                                                                                                             |
+| --------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Header button               | `AddSlot` `session.header` (`order: -10`)              | `iconButton` with the shield (pressed while auto mode is on), a `ui.loader` instead while a record is `reviewing`, tooltip (`help`) with the cost; opens the side tab with `Layout.OpenPanel("decisions")`                                                                                                        |
+| Side-region tab "Auto mode" | `AddPanel` `decisions` (`fallback`), `panel.ts`        | Two screens per session (`Screen.mode`): **decisions** and **settings**. See below. Launches from the header button or the side region's **+** menu                                                                                                                                                               |
+| Start screen (no session)   | `AddSlot` `titlebar.end`                               | Renders only without a session (`props.sessionId` and `Sessions.Routed()` both empty): a ghost `ui.button` (shield, `Auto mode on/off $cost`, pressed while on, `key: "am-home"`); a click toggles auto mode (`setGlobal { enabled }`). A slot rather than `AddTitlebarItem` so it can have a `key` and a tooltip |
+| Command                     | `AddCommand` `open`, slash `/auto-mode`                | empty or `show` opens the tab; `bind` only from a plain-chord `keybind` option (the TUI's `<leader>` forms are not supported)                                                                                                                                                                                     |
+| Right-click on a decision   | `Menu.OpenAsync` at the click point (`record-menu.ts`) | reason and `action · status · source`, then "From now on" deny / check / allow, the current one checked                                                                                                                                                                                                           |
 
-**Modal** (`ctx.dialogs.open` + `ctx.ui.Dialog`, size `x-large`): same views as the TUI
-modal (decisions list + details, settings). Keys are handled by a `keydown` listener on the
-document (so they keep working after a click moved focus; `Modal.tsx`) (`j k g G h l a o c y -`, space/enter in settings, ctrl+d/u; esc closes via the
-dialog). Layout rules learnt the hard way:
+**Both screens share one header** (`header(title, session)` in `panel.ts`): a bold 18 pt title ("Reviews" or "Settings") and
+a muted line with the reviewer model (or "off: ..."), guard and cost. It does not scroll. Below it, 8 px of space and then
+the table.
 
-- Content height is `clamp(220px, calc(100vh - 620px), 520px)` and the wrapper has
-  `overflow: hidden`; otherwise the dialog body scrolls on top of the inner scrollers.
-- Right column = meta + `pre` (flex 1, `min-height: 0`, scrolls) + `Controls` (the
-  "From now on" buttons and hint, `flex-shrink: 0`, pinned at the bottom of that column).
-- Footer holds only the `more` menu (`ui.Menu`, `trigger="button"`, lists all shortcuts and
-  actions: close, filter allowed, open origin, config, file yolo, on/off) and the ON/OFF
-  button (`size="normal"` to match the menu button's height).
-- The model picker is `ctx.dialogs.select` (models via `servers.get("sidecar").client.model.list`);
-  it closes the modal and reopens it on the settings view afterwards.
+**Reviews screen.** The table is a bordered, rounded, clipped `ui.frame` holding a `ui.virtualList` (newest first), which
+is its own scroll, so only the table scrolls and the header stays. Rows are separated by hairlines (top border from the
+second row on, `decisionRow`'s `index`). Clicking a row's head expands it in place (one at a time, `Screen.expanded`, the
+list's version string contains it; the expanded row has a `surface-1` fill): reason, `action · status · source · time`,
+the subject (mono, selectable, scrolls above 160 points), "allowed by: ..." (click selects the origin's row), the "From now
+on" buttons (deny / check / allow, labels from `overrideLabel`) and the `allowHint`. The selection follows the record
+**id**, as in the TUI. An empty list shows its message inside the table.
 
-**State:** `ctx.storage.memory("auto-mode")` holds payloads by session ID (`"home"` without
-one); `changed` re-fetches the current session and every other one held. Colours are CSS
-variables with Rosé Pine fallbacks (`TONE`, `MUTED`).
+**Filter** (`RecordFilter` in `src/shared/view.ts`, unit tested; one per window, default `limited`): `limited` = the newest
+100 plus every decided call; `decided` = only calls the user set `allow` or `deny` on (`override !== "check"`, so rows
+covered by a whole-tool allow count); `all`. `visibleRecords` (yolo-allowed edits hidden) runs first. The TUI keeps its own
+`a` "allowed origins" filter, which is a different thing and still uses `allowedOrigins`.
 
-**Not ported from the TUI yet:** the `AskReason` block (auto-mode's reason above the
-permission prompt), "Open log folder" (only copies the path; spawning needs a `main`-process
-part), side-region tab auto-open, a visible file-yolo state (only in the `more` menu action).
+**Footer** (`ui.frame`, top border). Everything is right-aligned (a spacer first); left to right, each a `ui.iconButton` with a `key` so `Menu.OpenAsync({ anchorKey,
+side: "top", align: "end" })` can open a dropdown above it:
+
+- the session's reviewer cost (the only text besides ON/OFF).
+- shield: dropdown with **End vigilance mode (N reviews left)** (disabled when not on guard; runs `setSetting resetGuard`).
+  Its color is dimmed when auto mode is off and the "ask" color on guard; a loader sits next to it while reviewing.
+- pencil: dropdown with one checkable item, **Edit mode yolo**; toggles `setGlobal { yoloEdits }`. Always shown, dimmed
+  when off.
+- filter (`filter`, our own `gui/icons/filter.svg`: the app has no funnel icon): dropdown with the three filters, the current one checked; marked pressed when not `limited`;
+  disabled in settings.
+- settings (`settings-gear`): **replaces the tab's contents** with the settings screen; there it becomes a back arrow.
+- ON/OFF button.
+
+**Settings screen.** Under the shared header (the settings scroll below it), a card (`ui.frame` with a border and rounded,
+clipped corners) of own rows. The app's `ui.settingsRow` takes no press handler, so each row is a `ui.frame` with
+`onPress` + `hover: "surface-hover"`, a top hairline (`borderSides: [1,0,0,0]`, none on the first row), the title and
+wrapped description on the left and the value on the right (`ON` green / `OFF` dimmed, uppercase; the model name; `RESET
+(N left)`; `COPY PATH`). The whole row is the click target (`activate`: toggle, cycle `review`, model picker, reset guard,
+copy the log path). The `messages` row is not clickable as a whole; it has minus/plus icon buttons (`setSetting
+left|right`, as the TUI's `h`/`l`). `plain()` strips the TUI's key hints ("space: ", " h/l to change.") from the shared
+descriptions. The model picker is `Dialog.SelectAsync` over `Models.List()`; the tab stays where it is. Padding is small
+on purpose (8 px sides; 4 px rows in settings, 6 px in the reviews table).
+
+**No keyboard.** The old DOM version had vim letters and a leader chord; the Rust desktop has no document key listener
+(`ui.frame` `keys` takes named keys and modifier chords only), so this version is mouse-only. If keys come back, `keys` +
+`onKey` on the tab's root frame is the way, and the Open-origin / Allowed-only actions would need a home again.
+
+**State:** `createState` keeps the payloads by session id (`"home"` without one) in a plain object plus a script signal; `panel.ts` keeps each session's screen and the filter in closure variables and calls `app.redraw()` after every change (its memo key has the version, mode, expanded id and filter);
+`changed` events re-fetch the routed session and every other one held (`known` remembers their directories).
+`ensure(session)` fetches a session once from a render (through `task.spawn`) and `Sessions.RoutedChanged` fetches on
+navigation.
+
+**Not ported:** the `AskReason` block (auto-mode's reason above the permission prompt), "Open log folder" (needs the
+`process` capability), side-region tab auto-open, the vim and leader keys, the TUI's allowed-origins filter.
+
+**Checking it.** `bun run verify` typechecks (the SDK's `gui-experimental/opencode.d.ts` types `ctx`, `view` and `ui`),
+lints, tests, bundles and runs `check-deps`. It cannot show the UI. A cheap runtime check: in a throwaway container, load
+`gui/init.js` as `.cjs` with a stubbed `require` (`@opencode/plugin` -> `{ defineWindow: f => f }`, `@opencode/ui` -> a
+proxy returning plain objects) and a fake `ctx`, then call the registered `render`s. For the real thing: run
+`opencode-desktop --plugin-hot` (reloads on save), `--plugin-index` (lists plugins, their state and contributions) and
+look in Settings > Extensions > Plugins; the plugin must be enabled there and its capabilities approved once (approval is
+tied to a hash of the files, so each rebuild asks again unless started with `--plugin-dir`). Desktop reads GUI plugins from
+the global `opencode.json(c)`, not `cli.json`.
 
 ## Patterns to keep
 
@@ -336,7 +385,7 @@ part), side-region tab auto-open, a visible file-yolo state (only in the `more` 
   `src/*` module. Give every new option or state field a fallback where
   `src/server` reads it (see `resolveOptions`, `state.always ??= []`), and keep shared
   state on `globalThis.__opencodeAutoMode` (`processState()`). Restart OpenCode after larger changes.
-- **Don't shadow Solid imports** in components: the sidebar's local `on()` once
+- **Don't shadow Solid imports** in TUI components: the sidebar's local `on()` once
   hid `on` from `solid-js` (now imported as `track`) and crashed the slot.
 - **Guard optional values with `<Show keyed>`**, not `cond() ? (...) : ...`: the inner
   expressions can re-run before the ternary switches. The modal's details pane crashed on
@@ -362,7 +411,7 @@ part), side-region tab auto-open, a visible file-yolo state (only in the `more` 
 ## Testing
 
 `bun test` runs the unit tests of the pure modules. `bun run verify` is the full gate (typecheck, Biome, tests, build).
-Type checks use solid-js **1.9**, not 2.x. The server's decision chain has no unit tests of its own; when you change
+Type checks use solid-js **1.9**, not 2.x (TUI only). The server's decision chain has no unit tests of its own; when you change
 `services/evaluate.ts`, `review.ts` or `verdict.ts`, compare behaviour before and after: run the old and the new
 `index.ts` (`git archive` of the old commit) against the same fake `ctx` (storage, `session.get/generate`, hooks,
 `rpc.register`, `event.subscribe`) in a throwaway container and diff the transcripts. That is how the `src/server` split

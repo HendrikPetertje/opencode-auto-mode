@@ -19,6 +19,7 @@ import {
   SETTING_ROWS,
   visibleRows,
 } from './shared/settings.ts';
+import { filterRecords } from './shared/view.ts';
 import { parseJsonc } from './utils/jsonc.ts';
 import { keepLast } from './utils/log.ts';
 import { scanShell } from './utils/shell.ts';
@@ -568,5 +569,25 @@ describe('notifications', () => {
   test('no vigilance reminder when the session is not on guard', () => {
     expect(askNotice({ action: 'shell', subject: 'make' }, 'unclear', 0).message).not.toContain('Vigilance');
     expect(askNotice({ action: 'shell', subject: 'make' }, 'unclear', 7).message).toContain('next 7 reviewed calls');
+  });
+});
+
+describe('record filter', () => {
+  const rows = Array.from({ length: 130 }, (_, i) => ({
+    id: String(i),
+    override: i === 120 ? 'allow' : i === 125 ? 'deny' : 'check',
+  })) as unknown as Parameters<typeof filterRecords>[0];
+
+  test('limited keeps the newest 100 and every decided call, in order', () => {
+    const shown = filterRecords(rows, 'limited').map((r) => r.id);
+    expect(shown).toHaveLength(102);
+    expect(shown.slice(-2)).toEqual(['120', '125']);
+    expect(shown.slice(0, 100)).toEqual(rows.slice(0, 100).map((r) => r.id));
+  });
+  test('decided keeps only allow and deny', () => {
+    expect(filterRecords(rows, 'decided').map((r) => r.id)).toEqual(['120', '125']);
+  });
+  test('all keeps everything', () => {
+    expect(filterRecords(rows, 'all')).toHaveLength(130);
   });
 });

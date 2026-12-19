@@ -10,13 +10,35 @@ Based on the ideas in
 
 ## Requirements
 
-- OpenCode V2
+- **OpenCode 2.6.4 or newer** (see [Compatibility](#compatibility))
 - A reviewer model, ideally on the same provider as your chat model (see
   [Cost](#cost))
 - Optional: the [memory-ticker](https://github.com/HendrikPetertje/opencode-memory-ticker)
   plugin, so the reviewer can see your `.aim` memory
 - Optional: the [sandbox-mode](https://github.com/HendrikPetertje/opencode-sandbox-mode)
   plugin (see [Sandbox mode](#sandbox-mode))
+
+## Compatibility
+
+Version 2.0 needs **OpenCode 2.6.4 or newer**. Check yours with `opencode --version`.
+
+- The server and terminal parts use `@opencode/plugin` 2.6 (`peerDependencies` says `^2.6.4`).
+- The desktop part is written for the Rust desktop app (plugin contract 1.22, OpenCode 2.6.x). OpenCode dropped the
+  Electron `@opencode/plugin/gui` API in 2.6, and the desktop app no longer loads Electron GUI bundles, so the
+  desktop part of version 1.x does nothing there.
+- On an older OpenCode, stay on version 1.x (git tag `v1.0.2`, or `@hendrikpeter/opencode-automode@1`).
+
+Upgrading from 1.x changes the desktop app:
+
+- The decisions dialog is gone. Everything is in the **Auto mode** tab in the side region (reviews, settings, and
+  footer menus). See [Desktop app](#desktop-app).
+- The tab has no keyboard shortcuts, and the `<leader>` binds only work in the terminal. `keybind` takes a plain chord
+  (like `mod+shift+a`) on the desktop.
+- The desktop app asks you to enable the plugin and approve its `server-rpc` capability once, under
+  **Settings > Extensions > Plugins**.
+- When installing from git, run `bun install && bun run build` again: the bundle moved to `gui/init.js`.
+
+The terminal and the server behave as before.
 
 ## Installation
 
@@ -291,17 +313,24 @@ The reason can contain parts of the command, so it goes through your channels as
 
 ## Desktop app
 
-The plugin also has a part for OpenCode Desktop (`gui.tsx`, the `./gui-experimental` export):
+The plugin also has a part for OpenCode Desktop (`gui/plugin.toml`, the `./gui-experimental` export). It needs the
+desktop app with the Rust GUI (plugin contract 1.22); the old Electron desktop is not supported.
 
-- **Header shield:** next to the context and details buttons; opens the decisions and settings modal.
-- **Auto mode tab:** open it from the side region's **+** menu: every decision, with a sticky footer
-  (open details, settings, ON/OFF). On the start screen the shield is in the titlebar.
-- **Modal:** the same views, keys (`j k g G h l a o c y -`) and controls as the terminal modal, with dropdown-free
-  buttons for "from now on" and a "more" menu that lists the shortcuts.
-- **Keys:** `<leader>d` (the `keybind` option; the leader chord is `ctrl+o`, change it with the plugin option `leader`)
-  and `/auto-mode`.
+- **Header shield:** next to the context and details buttons; opens the Auto mode tab. On the start screen there is an
+  "Auto mode" button in the titlebar; click it to switch auto mode on or off.
+- **Auto mode tab** (side region; also in its **+** menu): every decision. Click one to expand it: the reason, the full
+  command and the "from now on" deny / check / allow buttons. Right-click one for the same choice as a menu.
+- **Footer of the tab:**
+  - shield: a dropdown to end vigilance mode.
+  - pencil: a dropdown to switch edit-mode yolo on or off.
+  - filter: **limited** (the default: the last 100 reviews plus everything you approved or rejected this session),
+    **approved or rejected only**, or **everything**.
+  - settings: replaces the list with the settings; the same button takes you back.
+  - ON/OFF.
+- **Keys:** `/auto-mode`, and a key chord (like `mod+shift+a`) when you set the `keybind` option to one. The tab has no
+  keyboard shortcuts of its own (the terminal modal's vim keys and `<leader>` binds are not available on the desktop).
 
-Build it once (the bundle is not committed, `dist/` is ignored):
+Build it once (the bundle is not committed; `gui/init.js` is ignored):
 
 ```bash
 cd ~/.config/opencode/configured-plugins/auto-mode
@@ -309,8 +338,9 @@ bun install
 bun run build
 ```
 
-Then restart OpenCode once so its background service offers the desktop part (check `opencode api get /api/plugin`:
-the plugin lists `"gui": true`). Rebuild after changing the desktop part (`gui.tsx`, `src/gui`, `src/shared`); the open windows reload by themselves.
+Then enable the plugin in the desktop app under **Settings > Extensions > Plugins** and approve its capability
+(it asks for `server-rpc`, to call this plugin's server part). Rebuild after changing the desktop part
+(`src/gui`, `src/shared`); the app asks again, because approval is tied to the file contents.
 
 ## Development
 

@@ -20,6 +20,25 @@ export const visibleRecords = (payload: Payload | undefined) =>
     .slice()
     .reverse();
 
+/** What the desktop panel's filter menu offers; `limited` is the default. */
+export type RecordFilter = 'limited' | 'decided' | 'all';
+export const RECORD_FILTERS: readonly { id: RecordFilter; label: string }[] = [
+  { id: 'limited', label: 'Limited: last 100 and everything approved or rejected' },
+  { id: 'decided', label: 'Approved or rejected only' },
+  { id: 'all', label: 'Everything' },
+];
+export const LIMITED_RECORDS = 100;
+
+/** A call the user set `allow` or `deny` on (by itself or through a whole-tool allow). */
+export const isDecided = (record: Payload['records'][number]) => record.override !== 'check';
+
+/** `records` newest first (see `visibleRecords`); the order is kept. */
+export function filterRecords(records: Payload['records'], filter: RecordFilter): Payload['records'] {
+  if (filter === 'all') return records;
+  if (filter === 'decided') return records.filter(isDecided);
+  return records.filter((record, index) => index < LIMITED_RECORDS || isDecided(record));
+}
+
 /** The "allowed only" filter: the calls the user set allow on (newest per command), not the calls they covered later. */
 export function allowedOrigins(records: Payload['records']): Payload['records'] {
   const seen = new Set<string>();
