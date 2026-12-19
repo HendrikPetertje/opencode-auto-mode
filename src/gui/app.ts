@@ -106,7 +106,7 @@ export function setupApp(ctx: WindowContext) {
         return ui.button({
           key: 'am-home',
           icon: 'shield',
-          text: `Auto mode ${on ? 'on' : 'off'} ${costOf(undefined)}`,
+          text: `Auto mode ${on ? 'on' : 'off'}`,
           size: 'small',
           variant: 'ghost',
           pressed: on,
