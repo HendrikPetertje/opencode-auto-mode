@@ -1,7 +1,7 @@
 #:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
 id = "auto-mode"
 name = "Auto mode"
-version = "1.0.2"
+version = "2.0.0"
 contract = "1.22"
 entry = "init.js"
 description = "A reviewer model approves or denies permission checks; this is its decisions panel, header button and settings dialog."
