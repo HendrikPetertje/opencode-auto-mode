@@ -95,6 +95,8 @@ export function setupApp(ctx: WindowContext) {
   });
 
   // On the start screen, where there is no session: a titlebar button that switches auto mode on or off.
+  // The `iconOnly` option: the start screen's top bar shows only the icons (the text moves into the tooltip).
+  const iconOnly = ctx.options.iconOnly === true;
   ctx.AddSlot({
     id: 'home',
     at: 'titlebar.end',
@@ -103,16 +105,18 @@ export function setupApp(ctx: WindowContext) {
       app.ensure(undefined);
       return view.Memo('home', app.version(), () => {
         const on = app.state(undefined)?.enabled ?? false;
-        return ui.button({
+        const common = {
           key: 'am-home',
           icon: 'shield',
-          text: `Auto mode ${on ? 'on' : 'off'}`,
           size: 'small',
           variant: 'ghost',
           pressed: on,
-          help: on ? 'Click to turn auto mode off' : 'Click to turn auto mode on',
+          help: `Auto mode ${on ? 'on' : 'off'} · click to turn it ${on ? 'off' : 'on'}`,
           onPress: () => void app.call('setGlobal', undefined, { enabled: !on }),
-        });
+        } as const;
+        return iconOnly
+          ? ui.iconButton({ ...common, label: 'Auto mode' })
+          : ui.button({ ...common, text: `Auto mode ${on ? 'on' : 'off'}` });
       });
     },
   });

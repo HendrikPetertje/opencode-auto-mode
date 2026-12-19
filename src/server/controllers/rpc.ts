@@ -9,6 +9,7 @@ import {
   type SettingKey,
   visibleRows,
 } from '../../shared/settings.ts';
+import { configFile } from '../../utils/config-file.ts';
 import type { Server } from '../context.ts';
 import { resetGuard, updateGlobal } from '../services/actions.ts';
 import { runCommand } from '../services/commands.ts';
@@ -84,6 +85,7 @@ export async function registerRpc(s: Server) {
     setSetting: async (input) => setSetting(input as SettingInput),
     setOverride: async (input) => override(input as OverrideInput),
     command: async (input) => command(input as CommandInput),
+    configFile: async () => ({ path: configFile() }),
   });
   notifier.attach(registration);
   return registration;

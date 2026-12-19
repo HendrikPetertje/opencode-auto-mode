@@ -16,8 +16,9 @@ import {
   settingValue,
   visibleRecords,
 } from '../shared/view.ts';
+import { createConfigFile } from './config-file.ts';
 import { showRecordMenu } from './record-menu.ts';
-import type { App, Mode, SessionRef } from './state.ts';
+import { type App, type Mode, RPC_ID, type SessionRef } from './state.ts';
 import { glyph, LOG_PATH, MUTED, overrideTone, TONE } from './theme.ts';
 
 export const PANEL_ID = 'decisions';
@@ -49,6 +50,7 @@ const plain = (description: string) =>
 /** The side-panel tab: the decisions (click one to expand its controls) or the settings, and the footer's menus. */
 export function createPanel(app: App) {
   const screens: Record<string, Screen> = {};
+  const configFile = createConfigFile(app.ctx, RPC_ID);
   let filter: RecordFilter = 'limited';
   const screen = (session: SessionRef) => (screens[session?.id ?? 'home'] ??= { mode: 'decisions', atTop: true });
 
@@ -365,6 +367,17 @@ export function createPanel(app: App) {
         card,
         ...(s?.problem ? [ui.text(s.problem, { color: TONE.deny })] : []),
         ui.text('Settings are remembered for this project.', { color: MUTED, size: 12 }),
+        ui.row({ align: 'center' }, [
+          ui.button({
+            key: 'am-config',
+            icon: 'edit',
+            text: 'opencode.jsonc',
+            size: 'small',
+            variant: 'ghost',
+            help: 'Open opencode.jsonc, where the plugin options are',
+            onPress: () => void configFile.open(session),
+          }),
+        ]),
       ]),
     ]);
   };

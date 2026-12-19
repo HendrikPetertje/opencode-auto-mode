@@ -16,6 +16,7 @@ export const AutoMode = Rpc.define({
     setOverride: { input: object, output: object },
     /** Runs `/am`-style text (see src/shared/commands.ts); the output is the state plus `message` and `variant`. */
     command: { input: object, output: object },
+    configFile: { input: object, output: object },
   },
   events: {
     changed: { schema: object },
