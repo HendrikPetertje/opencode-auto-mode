@@ -121,7 +121,19 @@ ${documents(instructions)}`,
   return sections.join('\n\n');
 }
 
-export type Stage = 'triage' | 'reason';
+export type Stage = 'triage' | 'reason' | 'explain';
+
+const EXPLAIN_FORMAT = `=== EXPLAIN ===
+This action will be put to the user, who decides. Do not decide anything yourself. Explain it for someone who may not know the command or tool, in plain language, without jargon. Reply with exactly two lines and no code fences:
+WHAT: <what this does and what it touches, one or two sentences>
+RISK: <whether it could be harmful or hard to undo, and how; say "low risk" when it is plainly safe>
+Judge the risk by the real-world impact of the whole action, including everything in a command chain or script, and by the policy above.`;
+
+const FORMATS: Record<Stage, string> = {
+  triage: `=== TRIAGE ===\nReply with exactly one word and nothing else. ALLOW only if this is clearly fine: ordinary work inside the trusted boundary or read-only. BLOCK (for a closer look) if it changes anything outside the trusted boundary, matches or comes close to a block rule, or if the user asked to confirm or be asked about actions.`,
+  reason: `=== RESPONSE FORMAT ===\nReply with exactly one line: "ALLOW: <reason>", "DENY: <reason>" or "ASK: <reason>". Keep the reason to one or two sentences. No code fences, no other text.`,
+  explain: EXPLAIN_FORMAT,
+};
 
 /** The per-call part: transcript first (it grows, so its start stays cacheable), the pending action and format last. */
 export function questionPrompt(req: ReviewRequest, stage: Stage): string {
@@ -167,12 +179,24 @@ Action: ${req.action}${req.agent ? `\nAgent: ${req.agent}` : ''}${req.directory 
 ${req.action === 'shell' ? 'Command' : 'Resources'}:
 ${req.subject}`,
   );
-  sections.push(
-    stage === 'triage'
-      ? `=== TRIAGE ===\nReply with exactly one word and nothing else. ALLOW only if this is clearly fine: ordinary work inside the trusted boundary or read-only. BLOCK (for a closer look) if it changes anything outside the trusted boundary, matches or comes close to a block rule, or if the user asked to confirm or be asked about actions.`
-      : `=== RESPONSE FORMAT ===\nReply with exactly one line: "ALLOW: <reason>", "DENY: <reason>" or "ASK: <reason>". Keep the reason to one or two sentences. No code fences, no other text.`,
-  );
+  sections.push(FORMATS[stage]);
   return sections.join('\n\n');
+}
+
+const EXPLAIN_PART_MAX = 300;
+const clip = (text: string) => {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > EXPLAIN_PART_MAX ? `${flat.slice(0, EXPLAIN_PART_MAX - 1)}…` : flat;
+};
+
+/** The explain answer as the note shown with the prompt, or undefined when the reviewer said nothing usable. */
+export function parseExplanation(text: string): string | undefined {
+  const trimmed = text.trim().replace(/^```\w*\s*|\s*```$/g, '');
+  const match = trimmed.match(/^\W*WHAT:\s*([\s\S]*?)\s*RISK:\s*([\s\S]*)$/i);
+  if (match && clip(match[1]) && clip(match[2])) {
+    return `What it does: ${clip(match[1])}\nRisk: ${clip(match[2])}`;
+  }
+  return clip(trimmed) || undefined;
 }
 
 /** Anything other than a clear ALLOW goes to the full review. */

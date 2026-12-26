@@ -1,4 +1,4 @@
-import type { Options } from './options.ts';
+import { type Options, REVIEW_LEVELS, type ReviewLevel } from './options.ts';
 
 /** Remembered across projects and sessions; on/off and yolo are footer buttons in the modal, the rest are settings rows. */
 export interface GlobalSettings {
@@ -22,7 +22,7 @@ export interface ProjectSettings {
   globalMemory: boolean;
   projectMemory: boolean;
   messages: number;
-  review: 'all' | 'prompts';
+  review: ReviewLevel;
   /** Reviewer as "provider/model"; starts as the `model` option, changed with the picker. */
   model: string;
 }
@@ -100,7 +100,8 @@ export const SETTING_ROWS: readonly SettingRow[] = [
     key: 'review',
     label: 'Review',
     icon: 'review',
-    description: 'all: review everything OpenCode would allow too. prompts: only review what would ask you.',
+    description:
+      'explain: like auto, but what would ask you still asks you, with a note on what it does and how it could go wrong.\nauto (default): the reviewer decides, also on what OpenCode would allow.\nprompts: the reviewer only reviews what would ask you; what OpenCode allows is left alone.',
   },
   {
     key: 'notifyToast',
@@ -146,8 +147,13 @@ export function adjust(
     return next;
   }
   if (key === 'review') {
-    next.review =
-      input === 'toggle' ? (settings.review === 'all' ? 'prompts' : 'all') : input === 'left' ? 'prompts' : 'all';
+    const last = REVIEW_LEVELS.length - 1;
+    const at = Math.max(0, REVIEW_LEVELS.indexOf(settings.review));
+    const to =
+      input === 'toggle'
+        ? (at + 1) % REVIEW_LEVELS.length
+        : Math.max(0, Math.min(last, at + (input === 'left' ? -1 : 1)));
+    next.review = REVIEW_LEVELS[to];
     return next;
   }
   next[key] = input === 'toggle' ? !settings[key] : input === 'right';

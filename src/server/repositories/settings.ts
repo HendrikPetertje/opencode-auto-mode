@@ -1,3 +1,4 @@
+import { isLegacyReview } from '../../shared/options.ts';
 import { type GlobalSettings, globalDefaults, projectDefaults } from '../../shared/settings.ts';
 import type { ResolvedOptions } from '../config.ts';
 import type { ProjectState } from '../types.ts';
@@ -20,8 +21,12 @@ export async function createSettings(store: Store, options: ResolvedOptions) {
     let found = projects.get(key);
     if (!found) {
       const stored = await store.load<Partial<ProjectState>>(`project:${key}`, {});
+      // TODO(remove after 2027-01-23): migrate the old `review: "all"` to `"auto"` (see isLegacyReview).
+      const migrate = isLegacyReview(stored.settings?.review);
+      if (migrate && stored.settings) stored.settings = { ...stored.settings, review: 'auto' };
       found = { settings: { ...projectDefaults(options), ...(stored.settings ?? {}) } };
       projects.set(key, found);
+      if (migrate) await store.save(`project:${key}`, found);
     }
     return found;
   };

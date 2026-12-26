@@ -22,6 +22,8 @@ export interface ProcessState {
   costs?: Map<string, CostTotal>;
   guards?: Map<string, Guard>;
   readOnly?: Map<string, boolean>;
+  /** The "review: all was renamed" notice went out already. */
+  legacyNotice?: boolean;
 }
 
 declare global {

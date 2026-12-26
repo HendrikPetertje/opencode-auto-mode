@@ -5,6 +5,19 @@ export interface ScopeToggle {
   project: boolean;
 }
 
+/**
+ * Most to least reviewer help, in the order the docs and the picker list them: `explain` (a note on every prompt),
+ * `auto` (the default: the reviewer decides, also what OpenCode would allow), `prompts` (only what would ask you).
+ */
+export const REVIEW_LEVELS = ['explain', 'auto', 'prompts'] as const;
+export type ReviewLevel = (typeof REVIEW_LEVELS)[number];
+
+export const parseReview = (value: unknown): ReviewLevel => REVIEW_LEVELS.find((level) => level === value) ?? 'auto';
+
+// TODO(remove after 2027-01-23): `review: "all"` was renamed to `"auto"`. Delete this helper, `Options.legacyReview`, the
+// project-settings migration (repositories/settings.ts), the startup notice (services/legacy.ts) and their tests.
+export const isLegacyReview = (value: unknown) => value === 'all';
+
 export interface PolicyOptions {
   trusted?: string[];
   blocks?: string[];
@@ -22,7 +35,9 @@ export interface Options {
   includeMemory: ScopeToggle;
   memoryDir: string;
   memoryFile: string;
-  review: 'all' | 'prompts';
+  review: ReviewLevel;
+  /** The raw `review` option is the old `"all"`; it still works as `"auto"`, but the config needs updating. */
+  legacyReview: boolean;
   log: boolean;
   keybind: string;
   policy: PolicyOptions;
@@ -81,7 +96,8 @@ export function parseOptions(raw: Record<string, unknown> | undefined): Options 
       typeof options.memoryFile === 'string' && options.memoryFile.trim()
         ? options.memoryFile.trim()
         : 'memory-current.jsonl',
-    review: options.review === 'prompts' ? 'prompts' : 'all',
+    review: parseReview(options.review),
+    legacyReview: isLegacyReview(options.review),
     log: options.log !== false,
     keybind: typeof options.keybind === 'string' && options.keybind.trim() ? options.keybind.trim() : '<leader>d',
     memory: typeof options.memory === 'boolean' ? options.memory : 'auto',

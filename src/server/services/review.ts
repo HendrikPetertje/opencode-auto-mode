@@ -10,6 +10,7 @@ import {
   alikePrompt,
   parseAlike,
   parseDecision,
+  parseExplanation,
   parseTriage,
   questionPrompt,
   type ReviewRequest,
@@ -37,6 +38,39 @@ async function documentsFor(s: Server, info: SessionInfo, settings: ProjectSetti
   });
 }
 
+/** What every question about a call shares: the transcript (and main one for subagents), documents and the request. */
+async function buildRequest(
+  s: Server,
+  event: PermissionEvent,
+  record: CallRecord,
+  info: SessionInfo,
+  messages: unknown[],
+  settings: ProjectSettings,
+  edits: EditMode,
+) {
+  const transcript = buildTranscript(messages, settings.messages, event.source?.id);
+  const inSubagent = info.rootID !== event.sessionID;
+  const mainTranscript = inSubagent
+    ? buildTranscript(await s.host.messagesFor(info.rootID), settings.messages).text
+    : undefined;
+  const docs = await documentsFor(s, info, settings);
+  const request: ReviewRequest = {
+    action: event.action,
+    subject: record.subject,
+    agent: event.agent,
+    directory: info.directory,
+    transcript: transcript.text,
+    background: docs.background,
+    instructions: docs.instructions,
+    mainTranscript,
+    // The sandbox is about what commands touch; MCP tools (memory, docs, …) aren't in its scope.
+    sandbox: sandboxOn(info.directory) && (event.action === 'shell' || event.action === 'external_directory'),
+    // Like the sandbox note: only where files change. MCP tools (memory, docs, …) aren't file edits.
+    readOnly: edits.readOnly && fileChanging(event.action) ? { editable: edits.editable } : undefined,
+  };
+  return { transcript, docs, request, system: systemPrompt(s.policy, docs.background, docs.instructions) };
+}
+
 /** The reviewer decides this call: a quick check first, then the full reasoning. Applies the verdict to the event. */
 export async function review(
   s: Server,
@@ -50,33 +84,13 @@ export async function review(
 ) {
   startReview(s, record);
 
-  const transcript = buildTranscript(messages, settings.messages, event.source?.id);
-  const inSubagent = info.rootID !== event.sessionID;
-  const mainTranscript = inSubagent
-    ? buildTranscript(await s.host.messagesFor(info.rootID), settings.messages).text
-    : undefined;
-  const docs = await documentsFor(s, info, settings);
+  const { transcript, request, system } = await buildRequest(s, event, record, info, messages, settings, edits);
   // On guard: this review uses up one of the guarded calls (a deny resets it to the full count).
   const guard = s.records.guard(record.rootID);
   const guarded = onGuard(guard);
   if (guarded) s.records.setGuard(record.rootID, onReview(guard));
+  request.recentDenials = guarded ? guard.recent : undefined;
 
-  const request: ReviewRequest = {
-    action: event.action,
-    subject: record.subject,
-    agent: event.agent,
-    directory: info.directory,
-    transcript: transcript.text,
-    background: docs.background,
-    instructions: docs.instructions,
-    mainTranscript,
-    recentDenials: guarded ? guard.recent : undefined,
-    // The sandbox is about what commands touch; MCP tools (memory, docs, …) aren't in its scope.
-    sandbox: sandboxOn(info.directory) && (event.action === 'shell' || event.action === 'external_directory'),
-    // Like the sandbox note: only where files change. MCP tools (memory, docs, …) aren't file edits.
-    readOnly: edits.readOnly && fileChanging(event.action) ? { editable: edits.editable } : undefined,
-  };
-  const system = systemPrompt(s.policy, docs.background, docs.instructions);
   const key = exactKey(record.action, record.subject);
   if (info.provider && info.provider !== model.providerID) s.reviewer.markTextOnly(event.sessionID, model);
 
@@ -109,6 +123,35 @@ export async function review(
     return deny(s, event, record, 'reviewer', reason);
   }
   return escalate(s, event, record, 'reviewer', reason);
+}
+
+/**
+ * Review level `explain`: OpenCode would ask you, so you still decide. The reviewer only says what the call does and
+ * how it could go wrong, and that note is shown with the prompt. It never allows or denies, and uses no guarded call.
+ */
+export async function explain(
+  s: Server,
+  event: PermissionEvent,
+  record: CallRecord,
+  info: SessionInfo,
+  messages: unknown[],
+  settings: ProjectSettings,
+  model: ModelRef,
+  edits: EditMode,
+) {
+  startReview(s, record);
+  const { request, system } = await buildRequest(s, event, record, info, messages, settings, edits);
+  if (info.provider && info.provider !== model.providerID) s.reviewer.markTextOnly(event.sessionID, model);
+  const answer = await s.reviewer.ask(
+    event.sessionID,
+    record.rootID,
+    model,
+    system,
+    questionPrompt(request, 'explain'),
+  );
+  const note = answer === undefined ? undefined : parseExplanation(answer);
+  if (!note) return escalate(s, event, record, 'error', 'the reviewer did not answer, so you decide');
+  return escalate(s, event, record, 'reviewer', note);
 }
 
 /** "Always allow" on a `alikeTools` tool: does the reviewer find this call alike to one the user allowed? */

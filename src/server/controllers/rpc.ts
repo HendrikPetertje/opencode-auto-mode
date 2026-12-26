@@ -13,6 +13,7 @@ import { configFile } from '../../utils/config-file.ts';
 import type { Server } from '../context.ts';
 import { resetGuard, updateGlobal } from '../services/actions.ts';
 import { runCommand } from '../services/commands.ts';
+import { announceLegacyReview } from '../services/legacy.ts';
 import { setOverride } from '../services/overrides.ts';
 import { statePayload } from '../services/state-payload.ts';
 import type { CommandInput, GlobalInput, OverrideInput, SettingInput, WindowInput } from '../types.ts';
@@ -80,7 +81,10 @@ export async function registerRpc(s: Server) {
 
   // The RPC schemas are loose objects (src/rpc.ts), so each handler reads its input as the shape its window sends.
   const registration = await ctx.rpc.register(AutoMode, {
-    state: async (input) => statePayload(s, input as WindowInput),
+    state: async (input) => {
+      announceLegacyReview(s);
+      return statePayload(s, input as WindowInput);
+    },
     setGlobal: async (input) => setGlobal(input as GlobalInput),
     setSetting: async (input) => setSetting(input as SettingInput),
     setOverride: async (input) => override(input as OverrideInput),

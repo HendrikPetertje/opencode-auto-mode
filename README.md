@@ -142,6 +142,27 @@ For each permission check, in this order:
 After 3 denials in a row (or 20 in a session) you're asked instead. A command
 the reviewer refused stays refused until you send a new message.
 
+### Review levels
+
+The `review` setting (an option, and per project in settings) says how much the
+reviewer helps. **`auto` is the default.**
+
+| Level     | What the reviewer does                                                                                                                                                                                                                                                        |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `explain` | Like `auto`, except for calls OpenCode would ask you about: those still ask you, and the reviewer only adds a plain-language note to the prompt: what the command does and whether it could be harmful. It never allows or denies them. Good if you don't know every command. |
+| `auto`    | **The default.** Also reviews what OpenCode would allow, and decides in place of you (step 5 above).                                                                                                                                                                          |
+| `prompts` | Only looks at calls OpenCode would ask you about, and decides those. What OpenCode allows is left alone.                                                                                                                                                                      |
+
+The instant rules (step 4) apply at every level. In `explain`, the note replaces
+the cache, "allow alike" and quick check for a call that would ask you: each
+prompt gets its own explanation. If the reviewer doesn't answer, you're asked
+without a note. Calls from a read-only agent are reviewed as usual.
+
+**Migrating from `"all"`:** `auto` was called `all` before. A project that stored
+`all` is changed to `auto` the first time it loads. If `opencode.jsonc` still has
+`"review": "all"`, it keeps working as `auto`, but a toast tells you to change it.
+This alias goes away after 2027-01-23.
+
 ### Vigilance after a deny
 
 A deny usually means the agent will try the same goal another way. So after any
@@ -263,16 +284,16 @@ an allow, set its call back to check or deny.
 
 In settings, move with `j` / `k`; `space`, `enter` or a click toggles a setting, opens the model picker or runs the action; `h` / `l` change values:
 
-| Setting                              |                                                                  |
-| ------------------------------------ | ---------------------------------------------------------------- |
-| Reviewer model                       | `space` opens the model picker                                   |
-| Global AGENTS.md / Project AGENTS.md | send them to the reviewer                                        |
-| Global memory / Project memory       | send them to the reviewer (only shown with the memory plugin)    |
-| Recent messages                      | how many of your messages the reviewer sees (`h` / `l`)          |
-| Review                               | `all`, or `prompts` to only review what would otherwise ask you  |
-| Toast notifications                  | a toast when auto mode asks you or blocks a call (all projects)  |
-| Push notifications                   | the same as a push notification to your phones (all projects)    |
-| Reset vigilance mode                 | shows the guarded reviews left; `space` ends it for this session |
+| Setting                              |                                                                                |
+| ------------------------------------ | ------------------------------------------------------------------------------ |
+| Reviewer model                       | `space` opens the model picker                                                 |
+| Global AGENTS.md / Project AGENTS.md | send them to the reviewer                                                      |
+| Global memory / Project memory       | send them to the reviewer (only shown with the memory plugin)                  |
+| Recent messages                      | how many of your messages the reviewer sees (`h` / `l`)                        |
+| Review                               | `explain`, `auto` (default) or `prompts` (see [Review levels](#review-levels)) |
+| Toast notifications                  | a toast when auto mode asks you or blocks a call (all projects)                |
+| Push notifications                   | the same as a push notification to your phones (all projects)                  |
+| Reset vigilance mode                 | shows the guarded reviews left; `space` ends it for this session               |
 
 Settings are remembered per project; on/off, yolo and the notification settings are remembered everywhere.
 
@@ -355,24 +376,24 @@ The server and terminal parts run from the TypeScript source; only the desktop p
 
 ## Options
 
-| Option            | Default                                                    |                                                                                                                                                                                                                             |
-| ----------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`           | required                                                   | `"provider/model"`; the default reviewer. Pick another per project in settings (space on **Reviewer model**). Keep it on the same provider as your chat model: only then are reviews priced and cached.                     |
-| `messages`        | `10`                                                       | how many of your recent messages the reviewer sees                                                                                                                                                                          |
-| `includeAgentsMd` | `true`                                                     | `true`/`false`, or `{ "global": true, "project": false }`                                                                                                                                                                   |
-| `memory`          | `"auto"`                                                   | use the `.aim` memory: `"auto"` when the memory plugin's tools (`*aim_memory_*`) are registered, `true` always, `false` never. Without it the memory settings are hidden and nothing is read, so auto mode works on its own |
-| `includeMemory`   | `true`                                                     | same shape as `includeAgentsMd`; only applies when memory is in use                                                                                                                                                         |
-| `memoryDir`       | `"~/.aim"`                                                 | global memory directory                                                                                                                                                                                                     |
-| `memoryFile`      | `"memory-current.jsonl"`                                   | file name inside `.aim` directories                                                                                                                                                                                         |
-| `yoloEdits`       | `true`                                                     | allow file edits inside the project without review                                                                                                                                                                          |
-| `enabled`         | `true`                                                     | on/off at first start (the toggle is remembered after that)                                                                                                                                                                 |
-| `review`          | `"all"`                                                    | `"prompts"` to only review what would otherwise ask you                                                                                                                                                                     |
-| `log`             | `true`                                                     | write decisions to `~/.local/state/opencode-auto-mode/decisions.jsonl` (latest 1000 kept; **Open log folder** in settings opens it)                                                                                         |
-| `iconOnly`        | `false`                                                    | desktop: the start screen's top bar button shows only its icon (the text moves into the tooltip)                                                                                                                            |
-| `keybind`         | `"<leader>d"`                                              | opens the modal                                                                                                                                                                                                             |
-| `notify`          | `{ "toast": false, "push": false }`                        | which notification channels start on; the settings view and `/am notify` change them for good                                                                                                                               |
-| `alikeTools`      | `["shell", "execute", "webfetch", "read", "grep", "glob"]` | tools where "allow" means **allow alike** (reviewer-checked) instead of the whole tool. Wildcards work (`"github_*"`); `[]` makes every allow a whole-tool allow                                                            |
-| `policy`          | built in                                                   | `{ "trusted": [], "blocks": [], "exceptions": [] }` replaces the reviewer's rules                                                                                                                                           |
+| Option            | Default                                                    |                                                                                                                                                                                                                                                                                                   |
+| ----------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`           | required                                                   | `"provider/model"`; the default reviewer. Pick another per project in settings (space on **Reviewer model**). Keep it on the same provider as your chat model: only then are reviews priced and cached.                                                                                           |
+| `messages`        | `10`                                                       | how many of your recent messages the reviewer sees                                                                                                                                                                                                                                                |
+| `includeAgentsMd` | `true`                                                     | `true`/`false`, or `{ "global": true, "project": false }`                                                                                                                                                                                                                                         |
+| `memory`          | `"auto"`                                                   | use the `.aim` memory: `"auto"` when the memory plugin's tools (`*aim_memory_*`) are registered, `true` always, `false` never. Without it the memory settings are hidden and nothing is read, so auto mode works on its own                                                                       |
+| `includeMemory`   | `true`                                                     | same shape as `includeAgentsMd`; only applies when memory is in use                                                                                                                                                                                                                               |
+| `memoryDir`       | `"~/.aim"`                                                 | global memory directory                                                                                                                                                                                                                                                                           |
+| `memoryFile`      | `"memory-current.jsonl"`                                   | file name inside `.aim` directories                                                                                                                                                                                                                                                               |
+| `yoloEdits`       | `true`                                                     | allow file edits inside the project without review                                                                                                                                                                                                                                                |
+| `enabled`         | `true`                                                     | on/off at first start (the toggle is remembered after that)                                                                                                                                                                                                                                       |
+| `review`          | `"auto"`                                                   | `"explain"` to still decide what would ask you but get a note on what each prompt does and how it could go wrong, `"auto"` (default) to let the reviewer decide, `"prompts"` to only review what would otherwise ask you (see [Review levels](#review-levels)). `"all"` is the old name of `auto` |
+| `log`             | `true`                                                     | write decisions to `~/.local/state/opencode-auto-mode/decisions.jsonl` (latest 1000 kept; **Open log folder** in settings opens it)                                                                                                                                                               |
+| `iconOnly`        | `false`                                                    | desktop: the start screen's top bar button shows only its icon (the text moves into the tooltip)                                                                                                                                                                                                  |
+| `keybind`         | `"<leader>d"`                                              | opens the modal                                                                                                                                                                                                                                                                                   |
+| `notify`          | `{ "toast": false, "push": false }`                        | which notification channels start on; the settings view and `/am notify` change them for good                                                                                                                                                                                                     |
+| `alikeTools`      | `["shell", "execute", "webfetch", "read", "grep", "glob"]` | tools where "allow" means **allow alike** (reviewer-checked) instead of the whole tool. Wildcards work (`"github_*"`); `[]` makes every allow a whole-tool allow                                                                                                                                  |
+| `policy`          | built in                                                   | `{ "trusted": [], "blocks": [], "exceptions": [] }` replaces the reviewer's rules                                                                                                                                                                                                                 |
 
 The `includeAgentsMd`, `includeMemory`, `messages` and `review` options set the
 defaults; the settings view changes them per project.

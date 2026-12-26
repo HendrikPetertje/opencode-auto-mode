@@ -3,12 +3,13 @@ import { type Rule, userDecides } from './server/config-rules.ts';
 import { renderMemory } from './server/documents.ts';
 import { GUARD_REVIEWS, idleGuard, onDeny, onGuard, onReview } from './server/guard.ts';
 import { askNotice, blockNotice } from './server/notices.ts';
-import { alikePrompt, parseAlike, parseDecision, parseTriage } from './server/prompts.ts';
+import { alikePrompt, parseAlike, parseDecision, parseExplanation, parseTriage } from './server/prompts.ts';
+import { createSettings } from './server/repositories/settings.ts';
 import { classify } from './server/tiers.ts';
 import { buildTranscript, findToolCall, findToolCommand, latestUserText } from './server/transcript.ts';
 import { parseCommand } from './shared/commands.ts';
 import { addUsage, cachedShare, emptyCost, formatUsd } from './shared/cost.ts';
-import { parseModel, parseOptions } from './shared/options.ts';
+import { isLegacyReview, parseModel, parseOptions } from './shared/options.ts';
 import { addAllow, cycle, DEFAULT_ALIKE_TOOLS, isAlikeTool, removeAllow } from './shared/overrides.ts';
 import {
   adjust,
@@ -292,12 +293,46 @@ describe('options', () => {
     expect(adjust(settings, 'globalMemory', 'toggle').globalMemory).toBe(false);
     expect(adjust(settings, 'messages', 'left').messages).toBe(9);
     expect(adjust(settings, 'review', 'toggle').review).toBe('prompts');
+    expect(settings.review).toBe('auto');
+    expect(adjust({ ...settings, review: 'prompts' }, 'review', 'toggle').review).toBe('explain');
+    expect(adjust({ ...settings, review: 'explain' }, 'review', 'right').review).toBe('auto');
+    expect(adjust({ ...settings, review: 'auto' }, 'review', 'right').review).toBe('prompts');
+    expect(adjust({ ...settings, review: 'prompts' }, 'review', 'right').review).toBe('prompts');
+    expect(adjust({ ...settings, review: 'auto' }, 'review', 'left').review).toBe('explain');
+    expect(adjust({ ...settings, review: 'explain' }, 'review', 'left').review).toBe('explain');
+    expect(adjust({ ...settings, review: 'prompts' }, 'review', 'left').review).toBe('auto');
     expect(settings.model).toBe('a/b');
     expect(adjust(settings, 'model', 'toggle').model).toBe('a/b');
+  });
+  test('review levels and the old "all"', () => {
+    expect(parseOptions({}).review).toBe('auto');
+    expect(parseOptions({ review: 'prompts' }).review).toBe('prompts');
+    expect(parseOptions({ review: 'explain' }).review).toBe('explain');
+    expect(parseOptions({ review: 'nonsense' }).review).toBe('auto');
+    expect(parseOptions({ review: 'all' })).toMatchObject({ review: 'auto', legacyReview: true });
+    expect(parseOptions({ review: 'auto' }).legacyReview).toBe(false);
+    expect(isLegacyReview('all')).toBe(true);
+    expect(isLegacyReview('auto')).toBe(false);
   });
 });
 
 describe('reviewer parsing', () => {
+  test('explain note', () => {
+    expect(parseExplanation('WHAT: Deletes the build folder.\nRISK: Low risk, it can be rebuilt.')).toBe(
+      'What it does: Deletes the build folder.\nRisk: Low risk, it can be rebuilt.',
+    );
+    expect(parseExplanation('```\nWHAT: a\nRISK: b\n```')).toBe('What it does: a\nRisk: b');
+    expect(parseExplanation('It lists files.')).toBe('It lists files.');
+    expect(parseExplanation('   ')).toBeUndefined();
+    expect(parseExplanation(`WHAT: ${'x'.repeat(500)}\nRISK: y`)?.length).toBeLessThan(400);
+  });
+  test('explain question asks for an explanation, not a decision', () => {
+    const base = { action: 'shell', subject: 'rm -rf build', transcript: '', background: [], instructions: [] };
+    const question = questionPrompt(base, 'explain');
+    expect(question).toContain('WHAT:');
+    expect(question).toContain('RISK:');
+    expect(question).not.toContain('"ALLOW: <reason>"');
+  });
   test('triage defaults to block', () => {
     expect(parseTriage('ALLOW')).toBe('allow');
     expect(parseTriage('allow.')).toBe('allow');
@@ -589,5 +624,28 @@ describe('record filter', () => {
   });
   test('all keeps everything', () => {
     expect(filterRecords(rows, 'all')).toHaveLength(130);
+  });
+});
+
+// TODO(remove after 2027-01-23): with the `review: "all"` alias.
+describe('legacy review migration', () => {
+  test('a project stored with review "all" becomes "auto" and is saved', async () => {
+    const saved: Record<string, unknown> = {};
+    const store = {
+      load: async (key: string, fallback: unknown) =>
+        key === 'project:legacy-test' ? { settings: { review: 'all', messages: 3 } } : fallback,
+      save: async (key: string, value: unknown) => {
+        saved[key] = value;
+      },
+    };
+    const options = parseOptions({ model: 'a/b' });
+    // biome-ignore lint/suspicious/noExplicitAny: a minimal fake store
+    const settings = await createSettings(store as any, options as any);
+    const project = await settings.project('legacy-test');
+    expect(project.settings).toMatchObject({ review: 'auto', messages: 3 });
+    expect(saved['project:legacy-test']).toMatchObject({ settings: { review: 'auto' } });
+    const kept = await settings.project('prompts-test');
+    expect(kept.settings.review).toBe('auto');
+    expect(saved['project:prompts-test']).toBeUndefined();
   });
 });

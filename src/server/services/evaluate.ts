@@ -11,7 +11,7 @@ import { sandboxOn } from '../repositories/sandbox.ts';
 import { classify, EDIT_ACTIONS, fileChanging } from '../tiers.ts';
 import { buildTranscript, findToolCall, findToolCommand } from '../transcript.ts';
 import type { PermissionEvent, SessionInfo } from '../types.ts';
-import { alikeCheck, review } from './review.ts';
+import { alikeCheck, explain, review } from './review.ts';
 import { allow, deny, escalate } from './verdict.ts';
 
 /** What the permission event says about one call, and the row that shows it. */
@@ -170,6 +170,12 @@ async function decide(
   }
   const reviewer = s.reviewerFor(proj.settings);
   if (!reviewer) return escalate(s, event, record, 'error', NO_MODEL);
+
+  // Review level `explain`: what OpenCode would ask you about still goes to you, with a note on what it does.
+  if (proj.settings.review === 'explain' && event.effect === 'ask' && !strict) {
+    const all = messages ?? (await s.host.messagesFor(event.sessionID));
+    return explain(s, event, record, info, all, proj.settings, reviewer, edits);
+  }
 
   if (
     override !== 'check' &&
